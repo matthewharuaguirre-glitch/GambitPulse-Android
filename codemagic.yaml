@@ -45,4 +45,4 @@ workflows:
           gradle assembleDebug
 
     artifacts:
-      - "**/build/outputs/**/*.apk"
+      - "/tmp/gambitpulse/GambitPulse-Android/**/build/outputs/**/*.apk"
