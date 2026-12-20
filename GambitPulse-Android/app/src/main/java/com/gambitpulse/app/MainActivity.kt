@@ -301,14 +301,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        val granted = Settings.canDrawOverlays(this)
-        overlayAllowed.value = granted
-        val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-        if (granted && preferences.getBoolean("overlay_prompted_once", false) &&
-            !preferences.getBoolean("first_bubble_shown", false)
-        ) {
-            startService(Intent(this, FloatingBubbleService::class.java))
-            preferences.edit().putBoolean("first_bubble_shown", true).apply()
-        }
+        // Refresh permission status only. Granting overlay permission must never
+        // launch the bubble automatically; the user starts it with Start Analyze.
+        overlayAllowed.value = Settings.canDrawOverlays(this)
     }
 }
