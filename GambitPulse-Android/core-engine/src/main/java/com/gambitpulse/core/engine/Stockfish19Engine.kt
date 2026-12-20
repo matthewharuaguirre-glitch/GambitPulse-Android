@@ -16,7 +16,7 @@ class Stockfish19Engine(context: Context) {
 
     suspend fun analyze(fen: String = START_FEN, depth: Int = 12): AnalysisReport =
         withContext(Dispatchers.IO) {
-            require(depth in 1..18) { "Analysis depth must be between 1 and 18." }
+            val safeDepth = Math.min(MAX_ANALYSIS_DEPTH, Math.max(MIN_ANALYSIS_DEPTH, Math.round(depth.toFloat())))
 
             // Android may mount app-private files without execute permission.
             // Native libraries are extracted by PackageManager into nativeLibraryDir
@@ -55,7 +55,7 @@ class Stockfish19Engine(context: Context) {
                 readUntil(reader, 8_000) { it.trim() == "readyok" }
 
                 writer.write("position fen " + fen + "\n")
-                writer.write("go depth " + depth + "\n")
+                writer.write("go depth " + safeDepth + "\n")
                 writer.flush()
                 val output = readUntil(reader, 45_000) { it.startsWith("bestmove ") }
 
@@ -67,7 +67,7 @@ class Stockfish19Engine(context: Context) {
 
                 AnalysisReport(
                     fen = fen,
-                    depth = parsed?.depth ?: depth,
+                    depth = parsed?.depth ?: safeDepth,
                     nodes = parsed?.nodes ?: 0L,
                     nodesPerSecond = parsed?.nps ?: 0L,
                     bestMoveUci = bestMove,
