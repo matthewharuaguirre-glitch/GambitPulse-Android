@@ -63,8 +63,8 @@ class MainActivity : ComponentActivity() {
             var bubbleStyle by remember { mutableStateOf(prefs.getString("bubble_style", "Glass") ?: "Glass") }
             var move by remember { mutableIntStateOf(0) }
             var explanationOpen by remember { mutableStateOf(true) }
-            val accent = remember(theme, customAccent) {
-                val hex = when (theme) {
+            val accent = remember(theme, customAccent, customColors) {
+                val hex = if (customColors) customAccent else when (theme) {
                     "Neon" -> "#B58AFF"; "Dark" -> "#9A91B8"; "Light" -> "#8C83D8"
                     "Ocean" -> "#55DDF5"; "Galaxy" -> "#B58AFF"; "Custom" -> customAccent
                     else -> "#B58AFF"
