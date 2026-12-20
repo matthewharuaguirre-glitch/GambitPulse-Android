@@ -7,423 +7,362 @@ import android.provider.Settings
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
 import androidx.lifecycle.lifecycleScope
 import com.gambitpulse.core.engine.Stockfish19Engine
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 private data class ChessApp(val packageName: String, val label: String)
+private val Violet = Color(0xFFB58AFF)
+private val Cyan = Color(0xFF55E7FF)
+private val Muted = Color(0xFFB8B2D0)
 
 class MainActivity : ComponentActivity() {
-    private val overlayAllowed = mutableStateOf(false)
     private val stockfishBusy = mutableStateOf(false)
-    private val stockfishStatus = mutableStateOf("Stockfish 19 has not been tested yet.")
-
-    private val supportedChessPackages = listOf(
-        "com.chess" to "Chess.com",
-        "org.lichess.mobile" to "Lichess"
-    )
+    private val stockfishStatus = mutableStateOf("Stockfish 19 is ready.")
+    private val supported = listOf("com.chess" to "Chess.com", "org.lichess.mobile" to "Lichess")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        overlayAllowed.value = Settings.canDrawOverlays(this)
-
-        val installedChessApps = supportedChessPackages.mapNotNull { (packageName, _) ->
+        val apps = supported.mapNotNull { (pkg, _) ->
             try {
-                val info = packageManager.getApplicationInfo(packageName, 0)
-                ChessApp(packageName, packageManager.getApplicationLabel(info).toString())
-            } catch (_: PackageManager.NameNotFoundException) {
-                null
-            }
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                ChessApp(pkg, packageManager.getApplicationLabel(info).toString())
+            } catch (_: PackageManager.NameNotFoundException) { null }
         }
-
-        val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-
+        val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
         setContent {
-            var selectedTheme by remember { mutableStateOf(preferences.getString("theme", "Neon Green") ?: "Neon Green") }
-            var customAccentHex by remember { mutableStateOf(preferences.getString("custom_accent_hex", "#45D483") ?: "#45D483") }
-            var bubbleShape by remember { mutableStateOf(preferences.getString("bubble_shape", "Circle") ?: "Circle") }
-            var bubbleSize by remember { mutableStateOf(preferences.getFloat("bubble_size", 58f)) }
-            val accentColor = remember(selectedTheme, customAccentHex) {
-                val hex = when (selectedTheme) {
-                    "Neon Purple" -> "#B18CFF"
-                    "Cyber Blue" -> "#48C9FF"
-                    "Crimson Red" -> "#FF5368"
-                    "Gold" -> "#F5C451"
-                    "Clean Light" -> "#2876D2"
-                    "Custom" -> customAccentHex
-                    else -> "#45D483"
+            var theme by remember { mutableStateOf(prefs.getString("theme", "Galaxy") ?: "Galaxy") }
+            var customAccent by remember { mutableStateOf(prefs.getString("custom_accent_hex", "#B58AFF") ?: "#B58AFF") }
+            var page by remember { mutableStateOf("Home") }
+            var selectedApp by remember { mutableStateOf(prefs.getString("selected_chess_app", null)) }
+            var showTheme by remember { mutableStateOf(false) }
+            var askOverlay by remember { mutableStateOf(false) }
+            var depth by remember { mutableFloatStateOf(prefs.getFloat("engine_depth", 20f)) }
+            var arrows by remember { mutableStateOf(prefs.getBoolean("show_arrows", true)) }
+            var evaluation by remember { mutableStateOf(prefs.getBoolean("show_evaluation", true)) }
+            var explain by remember { mutableStateOf(prefs.getBoolean("explain_moves", true)) }
+            var customColors by remember { mutableStateOf(prefs.getBoolean("custom_colors", false)) }
+            var boardStyle by remember { mutableStateOf(prefs.getString("board_style", "Modern") ?: "Modern") }
+            var pieceStyle by remember { mutableStateOf(prefs.getString("piece_style", "Classic") ?: "Classic") }
+            var bubbleStyle by remember { mutableStateOf(prefs.getString("bubble_style", "Glass") ?: "Glass") }
+            var move by remember { mutableIntStateOf(0) }
+            var explanationOpen by remember { mutableStateOf(true) }
+            val accent = remember(theme, customAccent) {
+                val hex = when (theme) {
+                    "Neon" -> "#B58AFF"; "Dark" -> "#9A91B8"; "Light" -> "#8C83D8"
+                    "Ocean" -> "#55DDF5"; "Galaxy" -> "#B58AFF"; "Custom" -> customAccent
+                    else -> "#B58AFF"
                 }
-                try { Color(android.graphics.Color.parseColor(hex)) }
-                catch (_: IllegalArgumentException) { Color(0xFF45D483) }
+                try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { Violet }
             }
-            val colors = darkColorScheme(
-                primary = accentColor,
-                onPrimary = Color(0xFF07130D),
-                secondary = Color(0xFF9A8CFF),
-                background = if (selectedTheme == "Clean Light") Color(0xFFF1F5F9) else Color(0xFF080E16),
-                surface = if (selectedTheme == "Clean Light") Color(0xFFFFFFFF) else Color(0xFF121D2A),
-                onSurface = if (selectedTheme == "Clean Light") Color(0xFF17212B) else Color(0xFFF2F5F8)
-            )
-            MaterialTheme(colorScheme = colors) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    var selectedPackage by remember {
-                        mutableStateOf(preferences.getString("selected_chess_app", null))
-                    }
-                    var filipino by remember {
-                        mutableStateOf(preferences.getString("language", "en") == "fil")
-                    }
-                    var showOverlayPrompt by remember {
-                        mutableStateOf(!Settings.canDrawOverlays(this@MainActivity) &&
-                            !preferences.getBoolean("overlay_prompted_once", false))
-                    }
-                    val overlayGranted by overlayAllowed
-                    val testingEngine by stockfishBusy
-                    val engineMessage by stockfishStatus
-                    val title = if (filipino) "GambitPulse" else "GambitPulse"
-                    val chooseText = if (filipino) "Pumili ng chess app" else "Choose your chess app"
-                    val startText = if (filipino) "Simulan ang Pagsusuri" else "Start Analyze"
-                    val permissionTitle = if (filipino) "Pahintulot sa floating bubble" else "Floating bubble permission"
-                    val permissionText = if (overlayGranted) {
-                        if (filipino) "Pinapayagan ang paglabas sa ibang app" else "Display over other apps is enabled"
-                    } else {
-                        if (filipino) "Payagan ang GambitPulse na lumutang sa ibang app." else "Allow GambitPulse to appear over other apps."
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(Color(0xFF090716), Color(0xFF160D2B), Color(0xFF080E18))))
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
-                                Text("♟  GAMBITPULSE", style = MaterialTheme.typography.headlineLarge, color = Color(0xFFE9DFFF))
-                                Text(
-                                    if (filipino) "Iyong chess companion" else "Your chess companion",
-                                    color = Color(0xFFBCA8F5),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                            TextButton(onClick = {
-                                filipino = !filipino
-                                preferences.edit().putString("language", if (filipino) "fil" else "en").apply()
-                            }) {
-                                Text(if (filipino) "FIL" else "EN")
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0x99B18CFF), RoundedCornerShape(26.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF21163D)),
-                            shape = RoundedCornerShape(26.dp)
-                        ) {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(Brush.horizontalGradient(listOf(Color(0xFF28184A), Color(0xFF151D37), Color(0xFF101A2B))))
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("♞  YOUR CHESS. YOUR EDGE.", color = Color(0xFFD9C8FF), style = MaterialTheme.typography.labelLarge)
-                                Text("Analyze smarter.", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-                                Text("A floating chess companion powered by Stockfish 19.", color = Color(0xFFC5B9E8), style = MaterialTheme.typography.bodyMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("STOCKFISH 19", color = Color(0xFFE9DFFF), style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.background(Color(0x553F2B68), RoundedCornerShape(30.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
-                                    Text("FLOATING ASSISTANT", color = Color(0xFFE9DFFF), style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.background(Color(0x553F2B68), RoundedCornerShape(30.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
-                                }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0x99B18CFF), RoundedCornerShape(26.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF21163D)),
-                            shape = RoundedCornerShape(26.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF28184A), Color(0xFF151D37), Color(0xFF101A2B)))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(if (filipino) "Hitsura at tema" else "Appearance & themes", style = MaterialTheme.typography.titleLarge)
-                                Text(if (filipino) "Pumili ng kulay para sa app at floating bubble." else "Choose a visual theme for the app and floating bubble.", style = MaterialTheme.typography.bodyMedium)
-                                val themeNames = listOf("Neon Green", "Neon Purple", "Cyber Blue", "Crimson Red", "Gold", "Clean Light", "Custom")
-                                themeNames.chunked(2).forEach { pair ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        pair.forEach { name ->
-                                            TextButton(
-                                                onClick = {
-                                                    selectedTheme = name
-                                                    preferences.edit().putString("theme", name).apply()
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(if (selectedTheme == name) "✓ $name" else name, color = if (selectedTheme == name) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                                            }
-                                        }
-                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                                    }
-                                }
-                                if (selectedTheme == "Custom") {
-                                    OutlinedTextField(
-                                        value = customAccentHex,
-                                        onValueChange = {
-                                            customAccentHex = it
-                                            preferences.edit().putString("custom_accent_hex", it).apply()
-                                        },
-                                        label = { Text("Accent HEX (example #45D483)") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                                Text(if (filipino) "Hugis ng bubble" else "Bubble shape", style = MaterialTheme.typography.titleMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("Circle", "Rounded").forEach { shape ->
-                                        TextButton(onClick = {
-                                            bubbleShape = shape
-                                            preferences.edit().putString("bubble_shape", shape).apply()
-                                        }) { Text(if (bubbleShape == shape) "✓ $shape" else shape) }
-                                    }
-                                }
-                                Text((if (filipino) "Laki ng bubble: " else "Bubble size: ") + bubbleSize.toInt() + " dp")
-                                Slider(
-                                    value = bubbleSize,
-                                    onValueChange = {
-                                        bubbleSize = it
-                                        preferences.edit().putFloat("bubble_size", it).apply()
-                                    },
-                                    valueRange = 48f..76f
-                                )
-                                Text(if (filipino) "Ang tema at mga setting ay mase-save kahit i-restart ang app." else "Your theme and bubble settings are saved when you restart the app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(chooseText, style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    if (filipino) "Pumili ng app. Bubuksan ito kapag pinindot mo ang Simulan ang Pagsusuri."
-                                    else "Choose an app. GambitPulse will open it when you tap Start Analyze.",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                if (installedChessApps.isEmpty()) {
-                                    Text(if (filipino) "Walang suportadong chess app. I-install ang Chess.com o Lichess." else "No supported chess app found. Install Chess.com or Lichess.")
-                                } else {
-                                    installedChessApps.forEach { app ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    selectedPackage = app.packageName
-                                                    preferences.edit().putString("selected_chess_app", app.packageName).apply()
-                                                }
-                                                .padding(vertical = 5.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(app.label, style = MaterialTheme.typography.titleMedium)
-                                            RadioButton(
-                                                selected = selectedPackage == app.packageName,
-                                                onClick = {
-                                                    selectedPackage = app.packageName
-                                                    preferences.edit().putString("selected_chess_app", app.packageName).apply()
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        val targetPackage = selectedPackage
-                                        if (targetPackage != null) {
-                                            if (!Settings.canDrawOverlays(this@MainActivity)) {
-                                                startActivity(Intent(
-                                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                    Uri.parse("package:" + packageName)
-                                                ))
-                                            } else {
-                                                val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
-                                                if (launchIntent != null) {
-                                                    val appLabel = installedChessApps.firstOrNull { it.packageName == targetPackage }?.label ?: "Chess app"
-                                                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java).apply {
-                                                        action = FloatingBubbleService.ACTION_START_ANALYSIS
-                                                        putExtra(FloatingBubbleService.EXTRA_CHESS_APP_LABEL, appLabel)
-                                                    })
-                                                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    startActivity(launchIntent)
-                                                } else {
-                                                    stockfishStatus.value = "The selected chess app could not be opened."
-                                                }
-                                            }
-                                        }
-                                    },
-                                    enabled = installedChessApps.any { it.packageName == selectedPackage },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text(startText) }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF28184A), Color(0xFF151D37), Color(0xFF101A2B)))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(permissionTitle, style = MaterialTheme.typography.titleMedium)
-                                Text(permissionText, style = MaterialTheme.typography.bodyMedium)
-                                if (!overlayGranted) {
-                                    Button(
-                                        onClick = { showOverlayPrompt = true },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(if (filipino) "Buksan ang mga pahintulot" else "Open permission settings")
-                                    }
-                                } else {
-                                    Text(
-                                        if (filipino) "Handa na ang floating bubble." else "Floating bubble is ready.",
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Stockfish 19", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    if (filipino) "Pagsubok ng chess engine sa panimulang posisyon." else "Engine diagnostic test on the starting chess position.",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Button(
-                                    onClick = {
-                                        stockfishBusy.value = true
-                                        stockfishStatus.value = "Starting Stockfish 19 and analyzing..."
-                                        lifecycleScope.launch {
-                                            try {
-                                                val report = Stockfish19Engine(applicationContext).analyze(depth = 12)
-                                                val variation = report.variations.firstOrNull()
-                                                val score = variation?.mateIn?.let { "Mate in " + it }
-                                                    ?: variation?.scoreCentipawns?.let { "Evaluation: " + String.format(Locale.US, "%.2f", it / 100.0) }
-                                                    ?: "Evaluation unavailable"
-                                                stockfishStatus.value = if (report.completed) {
-                                                    report.engineName + "\nBest move: " + report.bestMoveUci +
-                                                        "\nDepth: " + report.depth + "\n" + score + "\nNodes: " + report.nodes
-                                                } else report.diagnostics.joinToString("\n")
-                                            } catch (error: Exception) {
-                                                stockfishStatus.value = "Stockfish test failed: " + (error.message ?: error.javaClass.simpleName)
-                                            } finally {
-                                                stockfishBusy.value = false
-                                            }
-                                        }
-                                    },
-                                    enabled = !testingEngine,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (testingEngine) "Analyzing..." else "Test Stockfish 19") }
-                                Text(engineMessage, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-
-                    if (showOverlayPrompt) {
-                        AlertDialog(
-                            onDismissRequest = {
-                                showOverlayPrompt = false
-                                preferences.edit().putBoolean("overlay_prompted_once", true).apply()
+            MaterialTheme(colorScheme = darkColorScheme(primary = accent, secondary = Cyan, background = Color(0xFF090817), surface = Color(0xFF17132B), onSurface = Color.White)) {
+                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF090817), Color(0xFF17102B), Color(0xFF080D1A))))) {
+                    when (page) {
+                        "Home" -> HomePage(
+                            apps, selectedApp, stockfishStatus.value, stockfishBusy.value,
+                            { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() },
+                            {
+                                if (selectedApp == null) page = "Chess Engines"
+                                else if (!Settings.canDrawOverlays(this@MainActivity)) askOverlay = true
+                                else launchChessApp(selectedApp!!, apps)
                             },
-                            title = {
-                                Text(if (filipino) "Pahintulot para sa floating bubble" else "Allow floating bubble?")
-                            },
-                            text = {
-                                Text(
-                                    if (filipino)
-                                        "Kailangan ng GambitPulse ang pahintulot na lumitaw sa ibabaw ng chess app para maipakita ang floating bubble. Bubuksan lang ang Settings kapag pinili mo ang Payagan."
-                                    else
-                                        "GambitPulse needs permission to appear over your chess app so it can show the floating bubble. Android Settings will open only if you choose Allow."
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    showOverlayPrompt = false
-                                    preferences.edit().putBoolean("overlay_prompted_once", true).apply()
-                                    startActivity(Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:" + packageName)
-                                    ))
-                                }) {
-                                    Text(if (filipino) "Payagan" else "Allow")
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = {
-                                    showOverlayPrompt = false
-                                    preferences.edit().putBoolean("overlay_prompted_once", true).apply()
-                                }) {
-                                    Text(if (filipino) "Hindi ngayon" else "Not now")
-                                }
-                            }
+                            { page = it }, { showTheme = true }
                         )
+                        "Analysis" -> AnalysisPage(arrows, move, explanationOpen, { explanationOpen = !explanationOpen }, { move = (move - 1).coerceAtLeast(0) }, { move = (move + 1).coerceAtMost(4) }, { move = if (move == 4) 0 else move + 1 })
+                        "Settings" -> SettingsPage(
+                            depth, { depth = it; prefs.edit().putFloat("engine_depth", it).apply() },
+                            arrows, { arrows = it; prefs.edit().putBoolean("show_arrows", it).apply() },
+                            evaluation, { evaluation = it; prefs.edit().putBoolean("show_evaluation", it).apply() },
+                            explain, { explain = it; prefs.edit().putBoolean("explain_moves", it).apply() },
+                            customColors, { customColors = it; prefs.edit().putBoolean("custom_colors", it).apply() },
+                            boardStyle, { boardStyle = it; prefs.edit().putString("board_style", it).apply() },
+                            pieceStyle, { pieceStyle = it; prefs.edit().putString("piece_style", it).apply() },
+                            bubbleStyle, { bubbleStyle = it; prefs.edit().putString("bubble_style", it).apply() },
+                            { page = "Home" }
+                        )
+                        "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, { testEngine() }, { page = "Home" })
+                        "Themes & Style" -> FeaturePage("Themes & Style", "Choose your neon palette, board appearance, piece style and glow effects.", "✦", { showTheme = true }, { page = "Home" })
+                        "Saved" -> FeaturePage("Saved Analysis", "Your saved positions and important moves will appear here.", "▣", null, { page = "Home" })
+                        "Premium" -> FeaturePage("ChessPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
+                        else -> FeaturePage("About ChessPulse", "Your AI Chess Assistant\\nVersion 2.4.0\\nPowered by Stockfish 19.", "♞", null, { page = "Home" })
                     }
+                    if (page in listOf("Home", "Analysis", "Saved", "Premium")) BottomTabs(page) { page = it }
                 }
+                if (showTheme) ThemePicker(theme, accent, { theme = it }, { customAccent = it; theme = "Custom" }, {
+                    prefs.edit().putString("theme", theme).putString("custom_accent_hex", customAccent).apply()
+                    showTheme = false
+                }, { showTheme = false })
+                if (askOverlay) AlertDialog(
+                    onDismissRequest = { askOverlay = false },
+                    title = { Text("Allow floating bubble?") },
+                    text = { Text("ChessPulse needs permission to appear over your chess app. Android Settings will open only if you choose Allow.") },
+                    confirmButton = { TextButton(onClick = {
+                        askOverlay = false
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                    }) { Text("Allow") } },
+                    dismissButton = { TextButton(onClick = { askOverlay = false }) { Text("Not now") } }
+                )
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Refresh permission status only. Granting overlay permission must never
-        // launch the bubble automatically; the user starts it with Start Analyze.
-        overlayAllowed.value = Settings.canDrawOverlays(this)
+    private fun launchChessApp(pkg: String, apps: List<ChessApp>) {
+        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        val label = apps.firstOrNull { it.packageName == pkg }?.label ?: "Chess app"
+        startService(Intent(this, FloatingBubbleService::class.java).apply {
+            action = FloatingBubbleService.ACTION_START_ANALYSIS
+            putExtra(FloatingBubbleService.EXTRA_CHESS_APP_LABEL, label)
+        })
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
     }
+
+    private fun testEngine() {
+        stockfishBusy.value = true
+        stockfishStatus.value = "Starting Stockfish 19..."
+        lifecycleScope.launch {
+            try {
+                val report = Stockfish19Engine(applicationContext).analyze(depth = 12)
+                val line = report.variations.firstOrNull()
+                val score = line?.mateIn?.let { "Mate in " + it } ?: line?.scoreCentipawns?.let { String.format(Locale.US, "%.2f", it / 100.0) } ?: "Unavailable"
+                stockfishStatus.value = if (report.completed) report.engineName + "\\nBest move: " + report.bestMoveUci + "\\nDepth: " + report.depth + "\\nEvaluation: " + score + "\\nNodes: " + report.nodes else report.diagnostics.joinToString("\\n")
+            } catch (e: Exception) { stockfishStatus.value = "Stockfish test failed: " + (e.message ?: e.javaClass.simpleName) }
+            finally { stockfishBusy.value = false }
+        }
+    }
+}
+
+@Composable
+private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, busy: Boolean, selectApp: (String) -> Unit, start: () -> Unit, navigate: (String) -> Unit, customize: () -> Unit) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFF9B65FF), Color(0xFF3C226C)))), contentAlignment = Alignment.Center) { Text("♞", fontSize = 30.sp, color = Color.White) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text("ChessPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
+            TextButton(onClick = { navigate("Settings") }) { Text("⚙", color = Violet, fontSize = 25.sp) }
+        }
+        Glass(Modifier.fillMaxWidth(), Color(0xFF9B73FF)) {
+            Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38215F), Color(0xFF1B1936), Color(0xFF10283A)))).padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ANALYZE YOUR GAME", color = Color(0xFFD7C4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("Analyze Your Game", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Get the best moves, explanations and more!", color = Muted, fontSize = 12.sp)
+                    Button(onClick = start, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8653E8)), shape = RoundedCornerShape(13.dp)) { Text("Start Analysis  →") }
+                }
+                Text("♚", fontSize = 72.sp, color = Color(0xFFC4A8FF))
+            }
+        }
+        Text("YOUR WORKSPACE", color = Color(0xFF9D91C0), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        MenuRow("♜", "Chess Engines", "Stockfish 19 • Chess.com / Lichess") { navigate("Chess Engines") }
+        MenuRow("✦", "Themes & Style", "Customize colors, board and effects", customize)
+        MenuRow("⚙", "Settings", "Analysis, appearance and floating bubble") { navigate("Settings") }
+        MenuRow("ⓘ", "About", "ChessPulse • Version 2.4.0") { navigate("About") }
+        Glass(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Stockfish 19", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(if (busy) "RUNNING" else "READY", color = Cyan, fontSize = 10.sp) }
+                Text(status, color = Muted, fontSize = 11.sp)
+                Text("Automatic screen-board detection is still under development.", color = Color(0xFF9289A8), fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisPage(arrows: Boolean, move: Int, expanded: Boolean, toggle: () -> Unit, prev: () -> Unit, next: () -> Unit, play: () -> Unit) {
+    val moves = listOf("Nf3", "d4", "Bb5", "O-O", "Re1")
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Text("‹", color = Violet, fontSize = 30.sp, modifier = Modifier.clickable { prev() }); Text("Analysis", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp)); Text("♛", color = Color(0xFFFFD36B), fontSize = 25.sp) }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stat("+0.32", "EVALUATION", Modifier.weight(1f)); Stat("18/24", "DEPTH", Modifier.weight(1f)); Stat("8.3M", "NODES", Modifier.weight(1f)) }
+        Glass(Modifier.fillMaxWidth(), Cyan) {
+            Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("♞", color = Cyan, fontSize = 30.sp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) { Text("BEST MOVE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(moves[move], color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                Text("TOP LINE", color = Cyan, fontSize = 10.sp)
+            }
+        }
+        Board(arrows)
+        Glass(Modifier.fillMaxWidth()) {
+            Column(Modifier.clickable { toggle() }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("☼", color = Color(0xFFFFD36B), fontSize = 22.sp); Text("Explanation", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp)); Text(if (expanded) "⌃" else "⌄", color = Muted) }
+                if (expanded) Text("Nf3 is the best move, controlling the center and preparing to castle.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+        Glass(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                Text("⏮", color = Muted, fontSize = 22.sp, modifier = Modifier.clickable { prev() })
+                Text("◀", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { prev() })
+                Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9D68FF), Color(0xFF5838B8)))).clickable { play() }, contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 20.sp) }
+                Text("▶", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { next() })
+                Text("⏭", color = Muted, fontSize = 22.sp, modifier = Modifier.clickable { next() })
+                Text("1x", color = Cyan, fontSize = 12.sp)
+            }
+        }
+        Text("Sample analysis preview • Live board connection is not active yet.", color = Color(0xFF827A9A), fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun Board(showArrow: Boolean) {
+    val board = listOf(
+        listOf("♜","♞","♝","♛","♚","♝","♞","♜"), List(8){"♟"}, List(8){""}, List(8){""},
+        List(8){""}, List(8){""}, List(8){"♙"}, listOf("♖","♘","♗","♕","♔","♗","♘","♖")
+    )
+    var selected by remember { mutableIntStateOf(-1) }
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).border(1.dp, Violet, RoundedCornerShape(10.dp))) {
+        Column(Modifier.fillMaxSize()) {
+            board.forEachIndexed { r, row -> Row(Modifier.weight(1f)) {
+                row.forEachIndexed { c, piece ->
+                    Box(Modifier.weight(1f).fillMaxHeight().background(if (selected == r*8+c) Color(0xFF4A8C9C) else if ((r+c)%2==0) Color(0xFFD7C9EE) else Color(0xFF765D9D)).clickable { selected = r*8+c }, contentAlignment = Alignment.Center) {
+                        if (piece.isNotEmpty()) Text(piece, fontSize = 26.sp, color = if (r < 2) Color(0xFF211A32) else Color.White)
+                    }
+                }
+            } }
+        }
+        if (showArrow) Canvas(Modifier.fillMaxSize()) {
+            val a = androidx.compose.ui.geometry.Offset(size.width*.8125f, size.height*.9375f)
+            val b = androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.6875f)
+            drawLine(Cyan, a, b, 7f)
+            val angle = kotlin.math.atan2(b.y-a.y, b.x-a.x)
+            val p = Path().apply { moveTo(b.x,b.y); lineTo(b.x-22*kotlin.math.cos(angle-.55f),b.y-22*kotlin.math.sin(angle-.55f)); lineTo(b.x-22*kotlin.math.cos(angle+.55f),b.y-22*kotlin.math.sin(angle+.55f)); close() }
+            drawPath(p, Cyan)
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, back:()->Unit) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Heading("Settings", back)
+        Group("APPEARANCE") {
+            ValueRow("Theme", "Neon Purple")
+            ValueRow("Board Style", board+"  ⌄") { setBoard(if(board=="Modern") "Classic" else "Modern") }
+            ValueRow("Piece Style", pieces+"  ⌄") { setPieces(if(pieces=="Classic") "Modern" else "Classic") }
+            SwitchRow("Custom Colors", custom, setCustom)
+        }
+        Group("ANALYSIS") {
+            Text("Engine Depth • "+depth.toInt(), color = Color.White, fontWeight = FontWeight.SemiBold)
+            Slider(value = depth, onValueChange = setDepth, valueRange = 8f..24f, steps = 15)
+            SwitchRow("Show Arrows", arrows, setArrows)
+            SwitchRow("Show Evaluation", eval, setEval)
+            SwitchRow("Explain Moves", explain, setExplain)
+        }
+        Group("FLOATING BUBBLE") {
+            ValueRow("Bubble Style", bubble+"  ⌄") { setBubble(if(bubble=="Glass") "Compact" else "Glass") }
+            Text("Glass overlay preview. Live board data will be connected in a later part.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun EnginesPage(apps:List<ChessApp>, selected:String?, select:(String)->Unit, status:String, busy:Boolean, test:()->Unit, back:()->Unit) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        Heading("Chess Engines", back)
+        Group("STOCKFISH 19") {
+            Text("Engine integrated", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Live board input is not connected yet.", color = Muted, fontSize = 12.sp)
+            Button(onClick = test, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if(busy) "Analyzing..." else "Run engine test") }
+            Text(status, color = Muted, fontSize = 11.sp)
+        }
+        Group("CHOOSE YOUR CHESS APP") {
+            if (apps.isEmpty()) Text("Install Chess.com or Lichess.", color = Muted)
+            apps.forEach { app -> Row(Modifier.fillMaxWidth().clickable { select(app.packageName) }.padding(vertical=4.dp), verticalAlignment = Alignment.CenterVertically) { Text(app.label, color = Color.White, modifier = Modifier.weight(1f)); RadioButton(selected==app.packageName, { select(app.packageName) }) } }
+        }
+    }
+}
+
+@Composable
+private fun FeaturePage(title:String, description:String, icon:String, action:(()->Unit)?, back:()->Unit) {
+    Column(Modifier.weight(1f).padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Heading(title, back)
+        Group(title) {
+            Text(icon, color = Violet, fontSize = 48.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(description, color = Muted, textAlign = TextAlign.Center)
+            if(action!=null) Button(onClick=action, modifier=Modifier.fillMaxWidth()) { Text("Customize Your Theme") }
+        }
+    }
+}
+
+@Composable
+private fun ThemePicker(theme:String, accent:Color, select:(String)->Unit, setAccent:(String)->Unit, apply:()->Unit, dismiss:()->Unit) {
+    var tab by remember { mutableStateOf("Themes") }
+    val swatches = listOf("#B58AFF","#55E7FF","#FF6F9D","#FFD36B","#75E0A5","#7B91FF")
+    AlertDialog(
+        onDismissRequest=dismiss,
+        title={ Text("Customize Your Theme", color=Color.White, fontWeight=FontWeight.Bold) },
+        text={
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                    listOf("Themes","Board","Pieces","Effects").forEach { t -> Text(t, color=if(tab==t) Cyan else Muted, fontSize=10.sp, textAlign=TextAlign.Center, modifier=Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if(tab==t) Color(0xFF39275E) else Color(0xFF211B35)).clickable { tab=t }.padding(vertical=9.dp)) }
+                }
+                if(tab=="Themes") {
+                    listOf("Neon","Dark","Light","Ocean","Galaxy").chunked(2).forEach { pair -> Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { name -> Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(1.dp,if(theme==name) accent else Color(0xFF4A4264),RoundedCornerShape(12.dp)).background(Color(0xFF211A39)).clickable { select(name) }.padding(10.dp)) {
+                            Box(Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(7.dp)).background(when(name) { "Ocean"->Color(0xFF17617A); "Dark"->Color(0xFF25243B); "Light"->Color(0xFF9B91C9); else->Color(0xFF633AA0) }))
+                            Text(name+(if(theme==name) " ✓" else ""), color=Color.White, fontSize=12.sp, modifier=Modifier.padding(top=6.dp))
+                        } }
+                        if(pair.size==1) Spacer(Modifier.weight(1f))
+                    } }
+                } else Text(when(tab) { "Board"->"Board style options: Modern and Classic."; "Pieces"->"Piece style options: Classic and Modern."; else->"Neon glow and glass effects follow your accent color." }, color=Muted, fontSize=12.sp)
+                Text("ACCENT COLOR", color=Muted, fontSize=10.sp, fontWeight=FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) { swatches.forEach { hex -> val c=Color(android.graphics.Color.parseColor(hex)); Box(Modifier.size(30.dp).clip(CircleShape).background(c).border(if(c==accent) 3.dp else 1.dp,Color.White.copy(alpha=.6f),CircleShape).clickable { setAccent(hex) }) } }
+            }
+        },
+        confirmButton={ Button(onClick=apply, modifier=Modifier.fillMaxWidth()) { Text("Apply Theme") } },
+        dismissButton={ TextButton(onClick=dismiss) { Text("Cancel") } },
+        containerColor=Color(0xFF17132B)
+    )
+}
+
+@Composable
+private fun BottomTabs(page:String, select:(String)->Unit) {
+    NavigationBar(containerColor=Color(0xFF100D20)) {
+        listOf("Home","Analysis","Saved","Premium").forEach { item ->
+            NavigationBarItem(selected=page==item,onClick={select(item)},icon={Text(when(item){"Home"->"⌂";"Analysis"->"♟";"Saved"->"▣";else->"♛"},fontSize=18.sp)},label={Text(item,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Cyan,selectedTextColor=Cyan,indicatorColor=Color(0xFF342653),unselectedIconColor=Muted,unselectedTextColor=Muted))
+        }
+    }
+}
+
+@Composable
+private fun Glass(modifier:Modifier=Modifier,border:Color=Color(0x665F4A91),content:@Composable ColumnScope.()->Unit) {
+    Card(modifier.border(1.dp,border,RoundedCornerShape(21.dp)),shape=RoundedCornerShape(21.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF19152E)),elevation=CardDefaults.cardElevation(7.dp)) {
+        Column(Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF251B40),Color(0xFF17172E),Color(0xFF101C2D)))),content=content)
+    }
+}
+@Composable private fun MenuRow(icon:String,title:String,subtitle:String,onClick:()->Unit) {
+    Glass(Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF39275A)),contentAlignment=Alignment.Center) { Text(icon,color=Violet,fontSize=20.sp) }
+        Column(Modifier.weight(1f).padding(start=11.dp)) { Text(title,color=Color.White,fontSize=14.sp,fontWeight=FontWeight.SemiBold); Text(subtitle,color=Muted,fontSize=10.sp) }
+        Text("›",color=Cyan,fontSize=24.sp)
+    } }
+}
+@Composable private fun Stat(value:String,label:String,modifier:Modifier) {
+    Glass(modifier) { Column(Modifier.fillMaxWidth().padding(vertical=11.dp,horizontal=4.dp),horizontalAlignment=Alignment.CenterHorizontally) { Text(value,color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold); Text(label,color=Muted,fontSize=8.sp,fontWeight=FontWeight.Bold) } }
+}
+@Composable private fun Heading(title:String,back:()->Unit) {
+    Row(verticalAlignment=Alignment.CenterVertically) { Text("‹",color=Violet,fontSize=30.sp,modifier=Modifier.clickable { back() }.padding(end=12.dp)); Text(title,color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold) }
+}
+@Composable private fun Group(title:String,content:@Composable ColumnScope.()->Unit) {
+    Glass(Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,color=Color(0xFFB9A5E8),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.2.sp); content() } }
+}
+@Composable private fun ValueRow(title:String,value:String,onClick:(()->Unit)?=null) {
+    Row(Modifier.fillMaxWidth().then(if(onClick!=null) Modifier.clickable { onClick() } else Modifier).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) { Text(title,color=Color.White,fontSize=12.sp,modifier=Modifier.weight(1f)); Text(value,color=Cyan,fontSize=11.sp) }
+}
+@Composable private fun SwitchRow(title:String,checked:Boolean,onChange:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) { Text(title,color=Color.White,fontSize=12.sp,modifier=Modifier.weight(1f)); Switch(checked=checked,onCheckedChange=onChange) }
 }
