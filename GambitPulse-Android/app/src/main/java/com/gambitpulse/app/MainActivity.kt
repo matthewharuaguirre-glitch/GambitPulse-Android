@@ -155,6 +155,32 @@ class MainActivity : ComponentActivity() {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .border(1.dp, Color(0x99B18CFF), RoundedCornerShape(26.dp)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF21163D)),
+                            shape = RoundedCornerShape(26.dp)
+                        ) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFF28184A), Color(0xFF151D37), Color(0xFF101A2B))))
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("♞  YOUR CHESS. YOUR EDGE.", color = Color(0xFFD9C8FF), style = MaterialTheme.typography.labelLarge)
+                                Text("Analyze smarter.", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                                Text("A floating chess companion powered by Stockfish 19.", color = Color(0xFFC5B9E8), style = MaterialTheme.typography.bodyMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("STOCKFISH 19", color = Color(0xFFE9DFFF), style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0x553F2B68), RoundedCornerShape(30.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+                                    Text("FLOATING ASSISTANT", color = Color(0xFFE9DFFF), style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.background(Color(0x553F2B68), RoundedCornerShape(30.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+                                }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
                             colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
                             shape = RoundedCornerShape(24.dp)
@@ -214,8 +240,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(chooseText, style = MaterialTheme.typography.titleLarge)
@@ -281,8 +310,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(permissionTitle, style = MaterialTheme.typography.titleMedium)
@@ -304,8 +336,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(if (filipino) "Suriin ang posisyon" else "Analyze a chess position", style = MaterialTheme.typography.titleLarge)
@@ -372,8 +407,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Stockfish 19", style = MaterialTheme.typography.titleMedium)
