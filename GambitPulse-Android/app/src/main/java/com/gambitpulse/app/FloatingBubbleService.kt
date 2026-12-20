@@ -60,7 +60,7 @@ class FloatingBubbleService : Service() {
 
     private fun refreshPanelHeader() {
         val appLine = panel.getChildAt(1) as? TextView
-        appLine?.text = "Target: " + selectedChessAppLabel + "\\nBoard capture is the next Phase 5 integration step."
+        appLine?.text = "Target: " + selectedChessAppLabel + "\nBoard capture is the next Phase 5 integration step."
     }
 
     private fun buildOverlay() {
