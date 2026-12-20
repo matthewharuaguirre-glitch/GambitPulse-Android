@@ -118,7 +118,6 @@ class ScreenCaptureService : Service() {
                 Handler(Looper.getMainLooper())
             )
             if (virtualDisplay == null) throw IllegalStateException("Android could not start screen capture.")
-            sendOverlayStatus("Screen capture active • sending frames to recognizer")
         } catch (error: Exception) {
             sendOverlayStatus("Screen capture failed: ${error.message ?: "unknown error"}")
             stopCapture()
