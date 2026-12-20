@@ -18,25 +18,22 @@ class Stockfish19Engine(context: Context) {
         withContext(Dispatchers.IO) {
             require(depth in 1..18) { "Analysis depth must be between 1 and 18." }
 
+            // Android may mount app-private files without execute permission.
+            // Native libraries are extracted by PackageManager into nativeLibraryDir
+            // with executable permissions, so launch the packaged binary directly.
             val nativeBinary = File(appContext.applicationInfo.nativeLibraryDir, "libstockfish.so")
-            if (!nativeBinary.isFile) {
-                throw IOException("The Stockfish 19 ARM64 engine was not packaged in this build.")
+            if (!nativeBinary.isFile || !nativeBinary.canExecute()) {
+                throw IOException(
+                    "The packaged Stockfish 19 ARM64 executable is missing or not executable: ${nativeBinary.absolutePath}"
+                )
             }
 
             val engineDirectory = File(appContext.filesDir, "engines/stockfish19")
             if (!engineDirectory.exists() && !engineDirectory.mkdirs()) {
-                throw IOException("Could not create the private Stockfish engine directory.")
+                throw IOException("Could not create the private Stockfish engine working directory.")
             }
 
-            val executable = File(engineDirectory, "stockfish")
-            if (!executable.isFile || executable.length() != nativeBinary.length()) {
-                nativeBinary.copyTo(executable, overwrite = true)
-            }
-            if (!executable.setExecutable(true, true) && !executable.canExecute()) {
-                throw IOException("Android did not allow the Stockfish executable to run.")
-            }
-
-            val process = ProcessBuilder(executable.absolutePath)
+            val process = ProcessBuilder(nativeBinary.absolutePath)
                 .directory(engineDirectory)
                 .redirectErrorStream(true)
                 .start()
