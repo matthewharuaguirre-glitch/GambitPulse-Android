@@ -18,7 +18,12 @@ data class PersonalityProfile(
 data class EngineConfig(
     val requestedDepth: Int = 15,
     val skillLevel: Int = 20,
-    val eloLimit: Int? = null,
+    /** User's requested target; it is not proof the binary supports this value. */
+    val requestedElo: Int? = null,
+    /** Populated only from the selected binary's advertised UCI_LimitStrength/UCI_Elo options. */
+    val supportedEloRange: IntRange? = null,
+    /** Human-readable capability label derived from runtime option detection. */
+    val engineCapLabel: String = "Normal Stockfish",
     val threads: Int = 1,
     val hashMb: Int = 128,
     val personality: PersonalityId = PersonalityId.NORMAL
@@ -26,7 +31,8 @@ data class EngineConfig(
     init {
         require(requestedDepth in 1..18)
         require(skillLevel in 0..20)
-        require(eloLimit == null || eloLimit in 1320..3190)
+        require(requestedElo == null || requestedElo in 1345..3500)
+        require(supportedEloRange == null || supportedEloRange.first <= supportedEloRange.last)
         require(threads >= 1)
         require(hashMb >= 16)
     }
@@ -49,7 +55,8 @@ data class AnalysisReport(
     val variations: List<PrincipalVariation>,
     val engineName: String,
     val completed: Boolean,
-    val diagnostics: List<String> = emptyList()
+    val diagnostics: List<String> = emptyList(),
+    val engineCapLabel: String = "Normal Stockfish"
 )
 
 data class OverlayState(
