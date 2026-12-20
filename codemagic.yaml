@@ -15,6 +15,21 @@ workflows:
           unzip -q GambitPulse-Android-Phone-Build.zip -d /tmp/gambitpulse
           find /tmp/gambitpulse -name settings.gradle.kts
 
+      - name: Align Java and Kotlin targets
+        script: |
+          cd /tmp/gambitpulse/GambitPulse-Android
+          cat >> build.gradle.kts <<'GRADLE'
+          subprojects {
+              tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+                  sourceCompatibility = "17"
+                  targetCompatibility = "17"
+              }
+              tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                  kotlinOptions.jvmTarget = "17"
+              }
+          }
+          GRADLE
+
       - name: Build Android APK
         script: |
           cd /tmp/gambitpulse/GambitPulse-Android
