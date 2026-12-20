@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text("GambitPulse", style = MaterialTheme.typography.headlineLarge)
-                        Text("Choose the chess app you want GambitPulse to work with.")
+                        Text("Choose a chess app, then tap Start Analyze to open it with the floating assistant.")
                         Text("Chess apps", style = MaterialTheme.typography.titleLarge)
 
                         if (installedChessApps.isEmpty()) {
@@ -114,16 +114,39 @@ class MainActivity : ComponentActivity() {
 
                         Button(
                             onClick = {
-                                selectedPackage?.let { packageName ->
-                                    packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
-                                        startActivity(launchIntent)
+                                val targetPackage = selectedPackage
+                                if (targetPackage != null) {
+                                    if (!Settings.canDrawOverlays(this@MainActivity)) {
+                                        val permissionIntent = Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:" + packageName)
+                                        )
+                                        startActivity(permissionIntent)
+                                    } else {
+                                        val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
+                                        if (launchIntent != null) {
+                                            val appLabel = installedChessApps.firstOrNull {
+                                                it.packageName == targetPackage
+                                            }?.label ?: "Chess app"
+                                            startService(
+                                                Intent(this@MainActivity, FloatingBubbleService::class.java).apply {
+                                                    action = FloatingBubbleService.ACTION_START_ANALYSIS
+                                                    putExtra(FloatingBubbleService.EXTRA_CHESS_APP_LABEL, appLabel)
+                                                }
+                                            )
+                                            bubbleRunning.value = true
+                                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            startActivity(launchIntent)
+                                        } else {
+                                            stockfishStatus.value = "The selected chess app could not be opened."
+                                        }
                                     }
                                 }
                             },
                             enabled = installedChessApps.any { it.packageName == selectedPackage },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Open selected chess app")
+                            Text("Start Analyze")
                         }
 
                         Spacer(Modifier.height(8.dp))
