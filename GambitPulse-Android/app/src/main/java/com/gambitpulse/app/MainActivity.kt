@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = accent, secondary = Cyan, background = Color(0xFF090817), surface = Color(0xFF17132B), onSurface = Color.White)) {
                 Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF090817), Color(0xFF17102B), Color(0xFF080D1A))))) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (page) {
                         "Home" -> HomePage(
                             apps, selectedApp, stockfishStatus.value, stockfishBusy.value,
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
                         "Saved" -> FeaturePage("Saved Analysis", "Your saved positions and important moves will appear here.", "▣", null, { page = "Home" })
                         "Premium" -> FeaturePage("ChessPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
                         else -> FeaturePage("About ChessPulse", "Your AI Chess Assistant\\nVersion 2.4.0\\nPowered by Stockfish 19.", "♞", null, { page = "Home" })
+                    }
                     }
                     if (page in listOf("Home", "Analysis", "Saved", "Premium")) BottomTabs(page) { page = it }
                 }
@@ -150,7 +152,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, busy: Boolean, selectApp: (String) -> Unit, start: () -> Unit, navigate: (String) -> Unit, customize: () -> Unit) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFF9B65FF), Color(0xFF3C226C)))), contentAlignment = Alignment.Center) { Text("♞", fontSize = 30.sp, color = Color.White) }
             Spacer(Modifier.width(12.dp))
@@ -192,7 +194,7 @@ private fun AnalysisPage(arrows: Boolean, move: Int, expanded: Boolean, toggle: 
         Glass(Modifier.fillMaxWidth(), Cyan) {
             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("♞", color = Cyan, fontSize = 30.sp)
-                Column(Modifier.weight(1f).padding(start = 10.dp)) { Text("BEST MOVE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(moves[move], color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                Column(Modifier.fillMaxSize().padding(start = 10.dp)) { Text("BEST MOVE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(moves[move], color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                 Text("TOP LINE", color = Cyan, fontSize = 10.sp)
             }
         }
@@ -239,7 +241,12 @@ private fun Board(showArrow: Boolean) {
             val b = androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.6875f)
             drawLine(Cyan, a, b, 7f)
             val angle = kotlin.math.atan2(b.y-a.y, b.x-a.x)
-            val p = Path().apply { moveTo(b.x,b.y); lineTo(b.x-22*kotlin.math.cos(angle-.55f),b.y-22*kotlin.math.sin(angle-.55f)); lineTo(b.x-22*kotlin.math.cos(angle+.55f),b.y-22*kotlin.math.sin(angle+.55f)); close() }
+            val p = Path().apply {
+                moveTo(b.x,b.y)
+                lineTo(b.x-22f*kotlin.math.cos(angle-.55f).toFloat(),b.y-22f*kotlin.math.sin(angle-.55f).toFloat())
+                lineTo(b.x-22f*kotlin.math.cos(angle+.55f).toFloat(),b.y-22f*kotlin.math.sin(angle+.55f).toFloat())
+                close()
+            }
             drawPath(p, Cyan)
         }
     }
