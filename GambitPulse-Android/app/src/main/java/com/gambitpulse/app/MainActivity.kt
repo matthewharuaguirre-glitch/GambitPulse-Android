@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.lifecycleScope
 import com.gambitpulse.core.engine.Stockfish19Engine
+import com.gambitpulse.core.engine.MIN_ANALYSIS_DEPTH
+import com.gambitpulse.core.engine.MAX_ANALYSIS_DEPTH
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -46,6 +48,9 @@ class MainActivity : ComponentActivity() {
             } catch (_: PackageManager.NameNotFoundException) { null }
         }
         val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        val savedDepth = prefs.getFloat("engine_depth", MAX_ANALYSIS_DEPTH.toFloat())
+        val migratedDepth = savedDepth.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat())
+        if (savedDepth != migratedDepth) prefs.edit().putFloat("engine_depth", migratedDepth).apply()
         setContent {
             var theme by remember { mutableStateOf(prefs.getString("theme", "Neon") ?: "Neon") }
             var customAccent by remember { mutableStateOf(prefs.getString("custom_accent_hex", "#B58AFF") ?: "#B58AFF") }
@@ -53,7 +58,7 @@ class MainActivity : ComponentActivity() {
             var selectedApp by remember { mutableStateOf(prefs.getString("selected_chess_app", null)) }
             var showTheme by remember { mutableStateOf(false) }
             var askOverlay by remember { mutableStateOf(false) }
-            var depth by remember { mutableFloatStateOf(prefs.getFloat("engine_depth", 20f)) }
+            var depth by remember { mutableFloatStateOf(migratedDepth) }
             var arrows by remember { mutableStateOf(prefs.getBoolean("show_arrows", true)) }
             var evaluation by remember { mutableStateOf(prefs.getBoolean("show_evaluation", true)) }
             var explain by remember { mutableStateOf(prefs.getBoolean("explain_moves", true)) }
@@ -85,9 +90,9 @@ class MainActivity : ComponentActivity() {
                             },
                             { page = it }, { showTheme = true }
                         )
-                        "Analysis" -> AnalysisPage(accent, arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1 + 5) % 5 }, { move = (move + 1) % 5 })
+                        "Analysis" -> AnalysisPage(accent, depth.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH), arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1 + 5) % 5 }, { move = (move + 1) % 5 })
                         "Settings" -> SettingsPage(
-                            theme, { showTheme = true }, depth, { depth = it; prefs.edit().putFloat("engine_depth", it).apply() },
+                            theme, { showTheme = true }, depth, { depth = it.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat()); prefs.edit().putFloat("engine_depth", depth).apply() },
                             arrows, { arrows = it; prefs.edit().putBoolean("show_arrows", it).apply() },
                             evaluation, { evaluation = it; prefs.edit().putBoolean("show_evaluation", it).apply() },
                             explain, { explain = it; prefs.edit().putBoolean("explain_moves", it).apply() },
@@ -186,7 +191,7 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
 }
 
 @Composable
-private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit) {
+private fun AnalysisPage(accent: Color, depth: Int, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit) {
     var playing by remember { mutableStateOf(false) }
     var speed by remember { mutableIntStateOf(1) }
     LaunchedEffect(playing, speed) {
@@ -198,7 +203,7 @@ private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean
     val moves = listOf("Nf3", "d4", "Bb5", "O-O", "Re1")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text("‹", color = Violet, fontSize = 30.sp, modifier = Modifier.clickable { back() }); Text("Analysis", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp)); Text("♛", color = Color(0xFFFFD36B), fontSize = 25.sp) }
-        if (showEvaluation) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stat("+0.32", "EVALUATION", Modifier.weight(1f)); Stat("18/24", "DEPTH", Modifier.weight(1f)); Stat("8.3M", "NODES", Modifier.weight(1f)) }
+        if (showEvaluation) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stat("+0.32", "EVALUATION", Modifier.weight(1f)); Stat("${depth}/${MAX_ANALYSIS_DEPTH}", "DEPTH", Modifier.weight(1f)); Stat("8.3M", "NODES", Modifier.weight(1f)) }
         Glass(Modifier.fillMaxWidth(), accent) {
             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("♞", color = Cyan, fontSize = 30.sp)
@@ -285,7 +290,7 @@ private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, se
         }
         Group("ANALYSIS") {
             Text("Engine Depth • "+depth.toInt(), color = Color.White, fontWeight = FontWeight.SemiBold)
-            Slider(value = depth, onValueChange = setDepth, valueRange = 8f..24f, steps = 15)
+            Slider(value = depth.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat()), onValueChange = setDepth, valueRange = MIN_ANALYSIS_DEPTH.toFloat()..MAX_ANALYSIS_DEPTH.toFloat(), steps = MAX_ANALYSIS_DEPTH - MIN_ANALYSIS_DEPTH - 1)
             SwitchRow("Show Arrows", arrows, setArrows)
             SwitchRow("Show Evaluation", eval, setEval)
             SwitchRow("Explain Moves", explain, setExplain)
