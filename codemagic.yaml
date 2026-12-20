@@ -8,14 +8,12 @@ workflows:
       java: 17
 
     scripts:
-      - name: Extract and build Android project
+      - name: Build extracted Android project
         script: |
           set -e
 
-          mkdir -p /tmp/gambitpulse
-          unzip -o GambitPulse-Android-Phone-Build.zip -d /tmp/gambitpulse
-
-          PROJECT_DIR=/tmp/gambitpulse/GambitPulse-Android
+          PROJECT_DIR="$CM_BUILD_DIR/GambitPulse-Android"
+          test -f "$PROJECT_DIR/app/src/main/java/com/gambitpulse/app/MainActivity.kt"
           cd "$PROJECT_DIR"
 
           gradle --version
@@ -45,4 +43,4 @@ workflows:
           gradle assembleDebug
 
     artifacts:
-      - "/tmp/gambitpulse/GambitPulse-Android/**/build/outputs/**/*.apk"
+      - "$CM_BUILD_DIR/GambitPulse-Android/**/build/outputs/**/*.apk"
