@@ -32,6 +32,27 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Download and verify official Stockfish 19 for Android ARM64
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/stockfish-android-arm64-universal.tar.gz"
+          extracted="$RUNNER_TEMP/stockfish19"
+          mkdir -p "$extracted" GambitPulse-Android/app/src/main/jniLibs/arm64-v8a
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz" \
+            --output "$archive"
+          echo "ebb24051aa4a222b4daaf049b882ecf1163d370c128fe02316602643f4d5e426  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$extracted"
+          engine="$(find "$extracted" -type f -name stockfish -print -quit)"
+          if [ -z "$engine" ]; then
+            echo "Stockfish executable was not found in the official archive."
+            find "$extracted" -maxdepth 4 -type f -print
+            exit 1
+          fi
+          install -m 0755 "$engine" GambitPulse-Android/app/src/main/jniLibs/arm64-v8a/libstockfish.so
+          file GambitPulse-Android/app/src/main/jniLibs/arm64-v8a/libstockfish.so
+          readelf -h GambitPulse-Android/app/src/main/jniLibs/arm64-v8a/libstockfish.so | grep -E "Class:|Machine:"
+
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
