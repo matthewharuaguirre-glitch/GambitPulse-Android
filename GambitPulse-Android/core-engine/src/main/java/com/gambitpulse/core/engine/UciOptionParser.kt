@@ -31,10 +31,14 @@ data class UciCapabilities(
         get() = if (supports("UCI_LimitStrength") && supports("UCI_Elo")) spinRange("UCI_Elo") else null
 
     val engineCapLabel: String
-        get() = when {
-            eloRange != null -> "Elo limit supported: ${eloRange.first}–${eloRange.last}"
-            supports("Skill Level") -> "Skill Level supported; Elo limit unavailable"
-            else -> "Normal Stockfish — no advertised strength-limit option"
+        get() {
+            val supportedEloRange = eloRange
+            return when {
+                supportedEloRange != null ->
+                    "Elo limit supported: ${supportedEloRange.first}–${supportedEloRange.last}"
+                supports("Skill Level") -> "Skill Level supported; Elo limit unavailable"
+                else -> "Normal Stockfish — no advertised strength-limit option"
+            }
         }
 }
 
