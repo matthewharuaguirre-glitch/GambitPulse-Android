@@ -76,13 +76,22 @@ class FloatingBubbleService : Service() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded("#17112B", 24).apply { setStroke(dp(1), accent) }
-            elevation = dp(22).toFloat()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#24163F"), Color.parseColor("#111A31"), Color.parseColor("#0D1728"))
+            ).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), accent)
+            }
+            elevation = dp(26).toFloat()
             visibility = View.GONE
         }
 
-        val heading = label(if (filipino) "GambitPulse • KATULONG" else "GambitPulse • ASSISTANT", 15f, "#FFFFFF", true)
+        val heading = label("♟  GAMBITPULSE", 17f, "#F2EAFE", true)
         panel.addView(heading)
+        panel.addView(label("NEON CHESS COMPANION", 9f, "#B18CFF", true).apply {
+            setPadding(0, 0, 0, dp(6))
+        })
         panel.addView(label((if (filipino) "App: " else "Target: ") + selectedChessAppLabel + "\n" + (if (filipino) "Hindi pa konektado ang board reading." else "Waiting for board reading integration."), 12f, "#B9C0D0", false).apply {
             setPadding(0, dp(4), 0, dp(8))
         })
@@ -91,8 +100,15 @@ class FloatingBubbleService : Service() {
             val option = label(modeLabel(mode), 14f, "#FFFFFF", true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = rounded(if (mode == selectedMode) "#263D36" else "#202B39", 12).apply {
-                    if (mode == selectedMode) setStroke(dp(1), accentColor())
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    if (mode == selectedMode)
+                        intArrayOf(Color.parseColor("#493078"), Color.parseColor("#252044"))
+                    else
+                        intArrayOf(Color.parseColor("#202039"), Color.parseColor("#182338"))
+                ).apply {
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), if (mode == selectedMode) accentColor() else Color.parseColor("#554D426F"))
                 }
                 setOnClickListener {
                     selectedMode = mode
@@ -149,8 +165,10 @@ class FloatingBubbleService : Service() {
             val option = panel.getChildAt(index + 2) as? TextView ?: continue
             option.text = modeLabel(modes[index])
             option.background = rounded(
-                if (modes[index] == selectedMode) "#176B45" else "#202B39", 12
-            )
+                if (modes[index] == selectedMode) "#493078" else "#202039", 14
+            ).apply {
+                setStroke(dp(1), if (modes[index] == selectedMode) accentColor() else Color.parseColor("#554D426F"))
+            }
         }
     }
 
