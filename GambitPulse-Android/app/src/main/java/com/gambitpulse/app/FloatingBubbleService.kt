@@ -34,7 +34,8 @@ class FloatingBubbleService : Service() {
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        filipino = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).getString("language", "en") == "fil"
+        val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        filipino = prefs.getString("language", "en") == "fil"
         buildOverlay()
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -71,10 +72,12 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
+        val accent = accentColor()
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded("#111A25", 20).apply { setStroke(dp(1), Color.parseColor("#344456")) }
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded("#111A25", 22).apply { setStroke(dp(1), accent) }
+            elevation = dp(14).toFloat()
             visibility = View.GONE
         }
 
@@ -88,7 +91,9 @@ class FloatingBubbleService : Service() {
             val option = label(modeLabel(mode), 14f, "#FFFFFF", true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = rounded(if (mode == selectedMode) "#176B45" else "#202B39", 12)
+                background = rounded(if (mode == selectedMode) "#263D36" else "#202B39", 12).apply {
+                    if (mode == selectedMode) setStroke(dp(1), accentColor())
+                }
                 setOnClickListener {
                     selectedMode = mode
                     refreshModeOptions()
@@ -115,8 +120,17 @@ class FloatingBubbleService : Service() {
 
         bubble = label("♟", 25f, "#FFFFFF", true).apply {
             gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#35C978"), Color.parseColor("#11633F"))).apply { shape = GradientDrawable.OVAL; setStroke(dp(1), Color.parseColor("#8EF0B5")) }
-            elevation = dp(8).toFloat()
+            val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            val shapeChoice = prefs.getString("bubble_shape", "Circle")
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(accentColor(), darkAccentColor())
+            ).apply {
+                shape = if (shapeChoice == "Rounded") GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(2), accentColor())
+            }
+            elevation = dp(14).toFloat()
             setOnTouchListener(dragListener)
         }
 
@@ -124,7 +138,9 @@ class FloatingBubbleService : Service() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(8) })
-        root.addView(bubble, LinearLayout.LayoutParams(dp(58), dp(58)))
+        val bubbleSize = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            .getFloat("bubble_size", 58f).toInt().coerceIn(48, 76)
+        root.addView(bubble, LinearLayout.LayoutParams(dp(bubbleSize), dp(bubbleSize)))
     }
 
     private fun refreshModeOptions() {
@@ -183,6 +199,32 @@ class FloatingBubbleService : Service() {
             setTextColor(Color.parseColor(color))
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
+
+    private fun accentColor(): Int {
+        val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        val hex = when (prefs.getString("theme", "Neon Green")) {
+            "Neon Purple" -> "#B18CFF"
+            "Cyber Blue" -> "#48C9FF"
+            "Crimson Red" -> "#FF5368"
+            "Gold" -> "#F5C451"
+            "Clean Light" -> "#2876D2"
+            "Custom" -> prefs.getString("custom_accent_hex", "#45D483") ?: "#45D483"
+            else -> "#45D483"
+        }
+        return try { Color.parseColor(hex) } catch (_: IllegalArgumentException) { Color.parseColor("#45D483") }
+    }
+
+    private fun darkAccentColor(): Int {
+        val hex = when (getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).getString("theme", "Neon Green")) {
+            "Neon Purple" -> "#54358F"
+            "Cyber Blue" -> "#145477"
+            "Crimson Red" -> "#762A39"
+            "Gold" -> "#765A20"
+            "Clean Light" -> "#174B91"
+            else -> "#145338"
+        }
+        return Color.parseColor(hex)
+    }
 
     private fun rounded(color: String, radius: Int) = GradientDrawable().apply {
         setColor(Color.parseColor(color))
