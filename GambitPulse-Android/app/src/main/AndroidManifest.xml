@@ -9,7 +9,8 @@
     <application
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="GambitPulse"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:extractNativeLibs="true">
         <activity
             android:name=".MainActivity"
             android:exported="true">
