@@ -28,6 +28,7 @@ class FloatingBubbleService : Service() {
     private var expanded = false
     private var attached = false
     private var selectedMode = "Best Move"
+    private var selectedChessAppLabel = "Selected chess app"
 
     override fun onCreate() {
         super.onCreate()
@@ -49,6 +50,19 @@ class FloatingBubbleService : Service() {
         attached = true
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_START_ANALYSIS) {
+            selectedChessAppLabel = intent.getStringExtra(EXTRA_CHESS_APP_LABEL) ?: "Selected chess app"
+            if (::panel.isInitialized) refreshPanelHeader()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun refreshPanelHeader() {
+        val appLine = panel.getChildAt(1) as? TextView
+        appLine?.text = "Target: " + selectedChessAppLabel + "\\nBoard capture is the next Phase 5 integration step."
+    }
+
     private fun buildOverlay() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -64,7 +78,7 @@ class FloatingBubbleService : Service() {
 
         val heading = label("GambitPulse", 17f, "#FFFFFF", true)
         panel.addView(heading)
-        panel.addView(label("Choose a mode", 12f, "#B9C0D0", false).apply {
+        panel.addView(label("Target: " + selectedChessAppLabel + "\\nWaiting for board capture integration.", 12f, "#B9C0D0", false).apply {
             setPadding(0, dp(4), 0, dp(8))
         })
 
@@ -83,7 +97,7 @@ class FloatingBubbleService : Service() {
             })
         }
         panel.addView(label(
-            "Mode selection is ready. Live board analysis is coming in Phase 5.",
+            "Assistant controls are ready. Live board reading and move arrows are not connected yet.",
             11f, "#B9C0D0", false
         ).apply { setPadding(0, dp(5), 0, 0) })
 
@@ -177,4 +191,9 @@ class FloatingBubbleService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START_ANALYSIS = "com.gambitpulse.app.action.START_ANALYSIS"
+        const val EXTRA_CHESS_APP_LABEL = "extra_chess_app_label"
+    }
 }
