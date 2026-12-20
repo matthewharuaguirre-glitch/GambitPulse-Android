@@ -6,33 +6,19 @@ workflows:
     instance_type: linux_x2
 
     environment:
-      android:
-        image: latest
       java: 17
 
     scripts:
-      - name: Extract GambitPulse project
+      - name: Extract project
         script: |
-          set -e
           mkdir -p /tmp/gambitpulse
           unzip -q GambitPulse-Android-Phone-Build.zip -d /tmp/gambitpulse
+          find /tmp/gambitpulse -name settings.gradle.kts
 
-          PROJECT_DIR="$(dirname "$(find /tmp/gambitpulse -name settings.gradle.kts -print -quit)")"
-
-          if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
-            echo "Could not find Android project"
-            exit 1
-          fi
-
-          cd "$PROJECT_DIR"
-
-          if [ ! -f gradlew ]; then
-            gradle wrapper --gradle-version 8.11.1
-          fi
-
-          chmod +x gradlew
-          ./gradlew assembleDebug
+      - name: Build Android APK
+        script: |
+          cd /tmp/gambitpulse/GambitPulse-Android
+          gradle assembleDebug
 
     artifacts:
       - /tmp/gambitpulse/**/app/build/outputs/**/*.apk
-      - /tmp/gambitpulse/app/build/outputs/**/*.apk
