@@ -1,9 +1,24 @@
-plugins { alias(libs.plugins.android.library); alias(libs.plugins.kotlin.android); alias(libs.plugins.kotlin.compose) }
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
 android {
+    namespace = "com.gambitpulse.core.ui"
+    compileSdk = 35
+    defaultConfig {
+        minSdk = 26
+    }
+    buildFeatures {
+        compose = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    } namespace = "com.gambitpulse.core.ui"; compileSdk = 35; defaultConfig { minSdk = 26 }; buildFeatures { compose = true } }
+    }
+}
+
 dependencies {
     implementation(project(":core-personality"))
     implementation(platform(libs.androidx.compose.bom))
