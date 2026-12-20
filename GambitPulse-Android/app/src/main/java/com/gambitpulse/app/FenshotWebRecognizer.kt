@@ -4,22 +4,20 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.Gravity
 import android.view.WindowManager
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Browser-hosted Fenshot ONNX recognizer.
- *
- * The JavaScript module, ONNX model and WASM runtime are fetched from public
- * package CDNs on first use. This is an online prototype integration; it does
- * not claim offline recognition. The WebView receives JPEG frames from the
- * user-consented MediaProjection service and returns FEN placement + 64 scores.
+ * The JS module, model and WASM runtime are downloaded from public CDNs.
  */
 internal class FenshotWebRecognizer(
     context: Context,
@@ -40,7 +38,7 @@ internal class FenshotWebRecognizer(
             main.post {
                 if (!closed) {
                     pageReady = true
-                    onStatus("Recognition model loaded • scanning for chessboard")
+                    onStatus("Recognizer initialized • loading ONNX runtime on first scan")
                     pendingFrame?.let { frame ->
                         pendingFrame = null
                         scanJpegBase64(frame)
@@ -67,11 +65,18 @@ internal class FenshotWebRecognizer(
                     }
                     val placement = result.getString("placement")
                     val scoresJson = result.getJSONArray("confidences")
-                    val scores = List(scoresJson.length()) { index -> scoresJson.getDouble(index).toFloat() }
-                    val decoded = if (result.optBoolean("reliable", false) && result.optBoolean("plausible", false)) {
+                    val scores = List(scoresJson.length()) { index ->
+                        scoresJson.getDouble(index).toFloat()
+                    }
+                    val decoded = if (
+                        result.optBoolean("reliable", false) &&
+                        result.optBoolean("plausible", false)
+                    ) {
                         FenshotPlacementAdapter.decode(placement, scores)
                     } else {
-                        BoardPositionDecoder.Result.Rejected("Board read is uncertain. Keep the board fully visible.")
+                        BoardPositionDecoder.Result.Rejected(
+                            "Board read is uncertain. Keep the full board visible."
+                        )
                     }
                     onPosition(decoded)
                 } catch (error: Exception) {
@@ -94,16 +99,51 @@ internal class FenshotWebRecognizer(
         webView.settings.domStorageEnabled = true
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
-        webView.webChromeClient = WebChromeClient()
-        webView.webViewClient = WebViewClient()
+        webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                if (!closed) {
+                    onStatus("Web JS ${message.messageLevel()}: ${message.message().take(130)}")
+                }
+                return true
+            }
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                if (!closed) {
+                    onStatus(
+                        "Web resource error ${error.errorCode}: ${error.description}".take(180)
+                    )
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                response: android.webkit.WebResourceResponse
+            ) {
+                if (!closed && response.statusCode >= 400) {
+                    onStatus("HTTP ${response.statusCode} loading ${request.url.host ?: "resource"}")
+                }
+            }
+        }
         webView.addJavascriptInterface(bridge, "GambitBridge")
         webView.alpha = 0f
-        windowManager.addView(webView, WindowManager.LayoutParams(
-            2, 2,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            android.graphics.PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START })
+        windowManager.addView(
+            webView,
+            WindowManager.LayoutParams(
+                2, 2,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+        )
         webView.loadDataWithBaseURL(
             "https://gambitpulse.local/",
             HTML,
@@ -111,12 +151,12 @@ internal class FenshotWebRecognizer(
             "UTF-8",
             null
         )
-        onStatus("Loading on-device chess recognition model…")
+        onStatus("Loading Fenshot JavaScript module…")
     }
 
-    /** Submit a JPEG frame. Only one inference is allowed at a time. */
+    /** Submit a JPEG frame. Keep the newest frame until the JS module is ready. */
     fun scan(bitmap: Bitmap) {
-        if (closed || scanInFlight) return
+        if (closed) return
         val bytes = java.io.ByteArrayOutputStream().use { stream ->
             bitmap.compress(Bitmap.CompressFormat.JPEG, 78, stream)
             stream.toByteArray()
@@ -124,7 +164,7 @@ internal class FenshotWebRecognizer(
         val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         main.post {
             if (closed) return@post
-            if (!pageReady) {
+            if (!pageReady || scanInFlight) {
                 pendingFrame = encoded
             } else {
                 scanJpegBase64(encoded)
@@ -162,36 +202,39 @@ let recognizer = null;
 let busy = false;
 const MODEL = "https://cdn.jsdelivr.net/npm/@scoriiu/fenshot@0.1.6/model/chess-tiles-v2.onnx";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/";
-try {
-  const fenshot = await import("https://esm.sh/@scoriiu/fenshot@0.1.6?bundle&deps=onnxruntime-web@1.26.0");
-  recognizer = fenshot.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Model load timed out")), 45000);
-    const poll = async () => {
-      try {
-        const warm = await fetch(MODEL, { method: "HEAD" });
-        if (warm.ok) { clearTimeout(timer); resolve(); }
-        else if (warm.status === 404) { clearTimeout(timer); reject(new Error("Fenshot model file returned HTTP 404")); }
-        else setTimeout(poll, 700);
-      } catch (_) { setTimeout(poll, 700); }
-    };
-    poll();
-  });
-  // warmUp starts the ONNX session load; the first scan awaits that same session.
-  recognizer.warmUp();
-  GambitBridge.onReady();
-} catch (e) {
-  GambitBridge.onFailure("Could not load Fenshot/ONNX assets. Check internet access: " + (e?.message || e));
-}
+
+window.onerror = (message, source, line, column, error) => {
+  try {
+    GambitBridge.onFailure("window.onerror: " + message + " at " + line + ":" + column);
+  } catch (_) {}
+};
+window.addEventListener("unhandledrejection", event => {
+  try {
+    const reason = event.reason;
+    GambitBridge.onFailure(
+      "Unhandled promise rejection: " + (reason && reason.message ? reason.message : String(reason))
+    );
+  } catch (_) {}
+});
+
+const withTimeout = (promise, label, milliseconds) => Promise.race([
+  promise,
+  new Promise((_, reject) => setTimeout(
+    () => reject(new Error(label + " timed out after " + milliseconds + "ms")),
+    milliseconds
+  ))
+]);
+
 window.gambitScan = async (base64) => {
   if (!recognizer || busy) return;
   busy = true;
+  GambitBridge.onStatus("Recognizing current screen frame…");
   try {
     const raw = atob(base64);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     const blob = new Blob([bytes], { type: "image/jpeg" });
-    const result = await recognizer.recognize(blob);
+    const result = await withTimeout(recognizer.recognize(blob), "Fenshot inference", 60000);
     if (!result) {
       GambitBridge.onResult(JSON.stringify({ found: false }));
     } else {
@@ -204,11 +247,32 @@ window.gambitScan = async (base64) => {
       }));
     }
   } catch (e) {
-    GambitBridge.onFailure(e?.message || String(e));
+    GambitBridge.onFailure(e && e.message ? e.message : String(e));
   } finally {
     busy = false;
   }
 };
+
+try {
+  GambitBridge.onStatus("Downloading Fenshot JavaScript module…");
+  const fenshot = await withTimeout(
+    import("https://esm.sh/@scoriiu/fenshot@0.1.6?bundle&deps=onnxruntime-web@1.26.0"),
+    "Fenshot module import",
+    30000
+  );
+  if (typeof fenshot.createRecognizer !== "function") {
+    throw new Error("Fenshot module did not export createRecognizer");
+  }
+  GambitBridge.onStatus("Fenshot module loaded • preparing recognizer…");
+  recognizer = fenshot.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
+  // Fenshot warmUp() intentionally swallows its own failures. The first
+  // recognize() call below is authoritative and reports runtime/model errors.
+  recognizer.warmUp();
+  GambitBridge.onReady();
+} catch (e) {
+  GambitBridge.onFailure("Recognizer initialization failed: " +
+    (e && e.message ? e.message : String(e)));
+}
 </script></body></html>
 """
     }
