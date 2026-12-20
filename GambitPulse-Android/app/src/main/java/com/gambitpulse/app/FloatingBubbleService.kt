@@ -62,7 +62,7 @@ class FloatingBubbleService : Service() {
 
     private fun refreshPanelHeader() {
         val appLine = panel.getChildAt(1) as? TextView
-        appLine?.text = "Target: " + selectedChessAppLabel + "\nBoard capture is the next Phase 5 integration step."
+        appLine?.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel + "\n" + (if (filipino) "Hindi pa konektado ang board reading." else "Board reading is not connected yet.")
     }
 
     private fun buildOverlay() {
@@ -80,7 +80,7 @@ class FloatingBubbleService : Service() {
 
         val heading = label(if (filipino) "GambitPulse • KATULONG" else "GambitPulse • ASSISTANT", 15f, "#FFFFFF", true)
         panel.addView(heading)
-        panel.addView(label("Target: " + selectedChessAppLabel + "\\nWaiting for board capture integration.", 12f, "#B9C0D0", false).apply {
+        panel.addView(label((if (filipino) "App: " else "Target: ") + selectedChessAppLabel + "\n" + (if (filipino) "Hindi pa konektado ang board reading." else "Waiting for board reading integration."), 12f, "#B9C0D0", false).apply {
             setPadding(0, dp(4), 0, dp(8))
         })
 
@@ -131,8 +131,9 @@ class FloatingBubbleService : Service() {
         val modes = listOf("Best Move", "Explain", "Practice")
         for (index in modes.indices) {
             val option = panel.getChildAt(index + 2) as? TextView ?: continue
+            option.text = modeLabel(modes[index])
             option.background = rounded(
-                if (modes[index] == selectedMode) "#315B45" else "#292D3B", 12
+                if (modes[index] == selectedMode) "#176B45" else "#202B39", 12
             )
         }
     }
