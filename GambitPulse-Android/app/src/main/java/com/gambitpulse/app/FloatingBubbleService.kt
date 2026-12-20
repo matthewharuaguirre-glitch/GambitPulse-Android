@@ -15,39 +15,35 @@ import android.graphics.Color
 import android.util.TypedValue
 
 /**
- * Phase 4 floating assistant shell.
- * The mode picker is intentionally hosted only inside this overlay.
- * Live board reading and Stockfish-driven actions are Phase 5 work.
+ * ChessPulse glass overlay. The displayed evaluation and move are preview values
+ * until live screen capture and board recognition are implemented.
  */
 class FloatingBubbleService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var root: LinearLayout
-    private lateinit var bubble: TextView
-    private lateinit var panel: LinearLayout
+    private lateinit var appLine: TextView
     private lateinit var params: WindowManager.LayoutParams
-    private var expanded = false
     private var attached = false
-    private var selectedMode = "Best Move"
     private var selectedChessAppLabel = "Selected chess app"
     private var filipino = false
+    private var selectedMode = "Best Move"
+    private val modeViews = mutableListOf<TextView>()
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-        filipino = prefs.getString("language", "en") == "fil"
+        filipino = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).getString("language", "en") == "fil"
         buildOverlay()
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(276),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(18)
-            y = dp(180)
+            x = dp(14)
+            y = dp(150)
         }
         windowManager.addView(root, params)
         attached = true
@@ -56,127 +52,118 @@ class FloatingBubbleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_START_ANALYSIS) {
             selectedChessAppLabel = intent.getStringExtra(EXTRA_CHESS_APP_LABEL) ?: "Selected chess app"
-            if (::panel.isInitialized) refreshPanelHeader()
+            if (::appLine.isInitialized) appLine.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel
         }
         return START_NOT_STICKY
     }
 
-    private fun refreshPanelHeader() {
-        val appLine = panel.getChildAt(1) as? TextView
-        appLine?.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel + "\n" + (if (filipino) "Hindi pa konektado ang board reading." else "Board reading is not connected yet.")
-    }
-
     private fun buildOverlay() {
+        val accent = accentColor()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-
-        val accent = accentColor()
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#24163F"), Color.parseColor("#111A31"), Color.parseColor("#0D1728"))
+                intArrayOf(Color.parseColor("#2B1B4A"), Color.parseColor("#17172F"), Color.parseColor("#102236"))
             ).apply {
-                cornerRadius = dp(24).toFloat()
+                cornerRadius = dp(22).toFloat()
                 setStroke(dp(1), accent)
             }
-            elevation = dp(26).toFloat()
-            visibility = View.GONE
-        }
-
-        val heading = label("♟  GAMBITPULSE", 17f, "#F2EAFE", true)
-        panel.addView(heading)
-        panel.addView(label("NEON CHESS COMPANION", 9f, "#B18CFF", true).apply {
-            setPadding(0, 0, 0, dp(6))
-        })
-        panel.addView(label((if (filipino) "App: " else "Target: ") + selectedChessAppLabel + "\n" + (if (filipino) "Hindi pa konektado ang board reading." else "Waiting for board reading integration."), 12f, "#B9C0D0", false).apply {
-            setPadding(0, dp(4), 0, dp(8))
-        })
-
-        listOf("Best Move", "Explain", "Practice").forEach { mode ->
-            val option = label(modeLabel(mode), 14f, "#FFFFFF", true).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    if (mode == selectedMode)
-                        intArrayOf(Color.parseColor("#493078"), Color.parseColor("#252044"))
-                    else
-                        intArrayOf(Color.parseColor("#202039"), Color.parseColor("#182338"))
-                ).apply {
-                    cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), if (mode == selectedMode) accentColor() else Color.parseColor("#554D426F"))
-                }
-                setOnClickListener {
-                    selectedMode = mode
-                    refreshModeOptions()
-                }
-            }
-            panel.addView(option, LinearLayout.LayoutParams(dp(190), dp(42)).apply {
-                bottomMargin = dp(6)
-            })
-        }
-        panel.addView(label(
-            if (filipino) "Hindi pa aktibo ang live board reading at move arrows." else "Live board reading and move arrows are not connected yet.",
-            11f, "#B9C0D0", false
-        ).apply { setPadding(0, dp(5), 0, 0) })
-
-        val stopButton = label(if (filipino) "Ihinto ang GambitPulse" else "Stop GambitPulse", 13f, "#FFFFFF", true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded("#8B3038", 12).apply { setStroke(dp(1), Color.parseColor("#D65C68")) }
-            setOnClickListener { stopSelf() }
-        }
-        panel.addView(stopButton, LinearLayout.LayoutParams(dp(190), dp(42)).apply {
-            topMargin = dp(10)
-        })
-
-        bubble = label("♟", 25f, "#FFFFFF", true).apply {
-            gravity = Gravity.CENTER
-            val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-            val shapeChoice = prefs.getString("bubble_shape", "Circle")
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(accentColor(), darkAccentColor())
-            ).apply {
-                shape = if (shapeChoice == "Rounded") GradientDrawable.RECTANGLE else GradientDrawable.OVAL
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(2), accentColor())
-            }
-            elevation = dp(14).toFloat()
+            elevation = dp(24).toFloat()
             setOnTouchListener(dragListener)
         }
 
-        root.addView(panel, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
-        val bubbleSize = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-            .getFloat("bubble_size", 58f).toInt().coerceIn(48, 76)
-        root.addView(bubble, LinearLayout.LayoutParams(dp(bubbleSize), dp(bubbleSize)))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(label("♞", 25f, "#C9A8FF", true), LinearLayout.LayoutParams(dp(38), dp(38)))
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleBlock.addView(label("ChessPulse", 15f, "#FFFFFF", true))
+        titleBlock.addView(label("AI CHESS ASSISTANT", 8f, "#BBA8E7", true))
+        header.addView(titleBlock, LinearLayout.LayoutParams(0, dp(38), 1f))
+        header.addView(label("×", 25f, "#E6DFFF", true).apply {
+            gravity = Gravity.CENTER
+            setOnClickListener { stopSelf() }
+        }, LinearLayout.LayoutParams(dp(34), dp(38)))
+        root.addView(header)
+
+        appLine = label("Target: " + selectedChessAppLabel, 10f, "#AFA8C8", false).apply {
+            setPadding(0, dp(4), 0, dp(9))
+        }
+        root.addView(appLine)
+
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded("#30244C", 13).apply { setStroke(dp(1), Color.parseColor("#665F4A91")) }
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        stats.addView(label("+0.32", 19f, "#FFFFFF", true), LinearLayout.LayoutParams(dp(75), dp(30)))
+        stats.addView(label("DEPTH 18", 10f, "#55E7FF", true), LinearLayout.LayoutParams(0, dp(30), 1f))
+        stats.addView(label("PREVIEW", 8f, "#BBA8E7", true))
+        root.addView(stats)
+
+        root.addView(label("BEST MOVE", 9f, "#BBA8E7", true).apply {
+            setPadding(0, dp(10), 0, dp(2))
+        })
+        val best = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        best.addView(label("♞", 24f, "#55E7FF", true), LinearLayout.LayoutParams(dp(36), dp(36)))
+        best.addView(label("Nf3", 21f, "#FFFFFF", true))
+        best.addView(label("  Controls the center", 10f, "#BDB6D2", false), LinearLayout.LayoutParams(0, dp(34), 1f))
+        root.addView(best)
+
+        root.addView(label("☼  Nf3 controls the center.", 11f, "#D5C9EF", false).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded("#211D39", 11)
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
+
+        root.addView(label("MODES", 8f, "#9C91B8", true).apply {
+            setPadding(0, dp(9), 0, dp(4))
+        })
+        val modes = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("Best Move", "Explain", "Practice").forEach { mode ->
+            val chip = label(mode, 9f, "#FFFFFF", true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(if (mode == selectedMode) "#583A88" else "#242039", 10).apply {
+                    setStroke(dp(1), if (mode == selectedMode) accent else Color.parseColor("#554D426F"))
+                }
+                setOnClickListener {
+                    selectedMode = mode
+                    refreshModes()
+                }
+            }
+            modeViews.add(chip)
+            modes.addView(chip, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                marginEnd = dp(5)
+            })
+        }
+        root.addView(modes)
+
+        root.addView(label("Board detection is not connected yet — preview values only.", 9f, "#8F88A8", false).apply {
+            setPadding(0, dp(8), 0, dp(5))
+        })
+
+        root.addView(label("Stop Analysis", 11f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            background = rounded("#73384C", 11).apply { setStroke(dp(1), Color.parseColor("#D56A91")) }
+            setOnClickListener { stopSelf() }
+        }, LinearLayout.LayoutParams(-1, dp(34)))
     }
 
-    private fun refreshModeOptions() {
+    private fun refreshModes() {
         val modes = listOf("Best Move", "Explain", "Practice")
-        for (index in modes.indices) {
-            val option = panel.getChildAt(index + 2) as? TextView ?: continue
-            option.text = modeLabel(modes[index])
-            option.background = rounded(
-                if (modes[index] == selectedMode) "#493078" else "#202039", 14
-            ).apply {
+        modeViews.forEachIndexed { index, view ->
+            view.background = rounded(if (modes[index] == selectedMode) "#583A88" else "#242039", 10).apply {
                 setStroke(dp(1), if (modes[index] == selectedMode) accentColor() else Color.parseColor("#554D426F"))
             }
         }
-    }
-
-    private fun modeLabel(mode: String): String = if (!filipino) mode else when (mode) {
-        "Best Move" -> "Pinakamahusay na Galaw"
-        "Explain" -> "Ipaliwanag"
-        "Practice" -> "Magsanay"
-        else -> mode
     }
 
     private val dragListener = View.OnTouchListener { view, event ->
@@ -187,61 +174,33 @@ class FloatingBubbleService : Service() {
             }
             MotionEvent.ACTION_MOVE -> {
                 val start = view.tag as? FloatArray ?: return@OnTouchListener true
-                val dx = event.rawX - start[0]
-                val dy = event.rawY - start[1]
-                params.x = (start[2] + dx).toInt().coerceAtLeast(0)
-                params.y = (start[3] + dy).toInt().coerceAtLeast(0)
+                params.x = (start[2] + event.rawX - start[0]).toInt().coerceAtLeast(0)
+                params.y = (start[3] + event.rawY - start[1]).toInt().coerceAtLeast(0)
                 if (attached) windowManager.updateViewLayout(root, params)
-                true
-            }
-            MotionEvent.ACTION_UP -> {
-                val start = view.tag as? FloatArray
-                if (start != null &&
-                    kotlin.math.abs(event.rawX - start[0]) < dp(8) &&
-                    kotlin.math.abs(event.rawY - start[1]) < dp(8)
-                ) {
-                    expanded = !expanded
-                    panel.visibility = if (expanded) View.VISIBLE else View.GONE
-                    if (attached) windowManager.updateViewLayout(root, params)
-                }
                 true
             }
             else -> true
         }
     }
 
-    private fun label(text: String, size: Float, color: String, bold: Boolean) =
-        TextView(this).apply {
-            this.text = text
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-            setTextColor(Color.parseColor(color))
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
+    private fun label(text: String, size: Float, color: String, bold: Boolean) = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        setTextColor(Color.parseColor(color))
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
 
     private fun accentColor(): Int {
         val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-        val hex = when (prefs.getString("theme", "Neon Purple")) {
-            "Neon Purple" -> "#B18CFF"
-            "Cyber Blue" -> "#48C9FF"
-            "Crimson Red" -> "#FF5368"
-            "Gold" -> "#F5C451"
-            "Clean Light" -> "#2876D2"
-            "Custom" -> prefs.getString("custom_accent_hex", "#45D483") ?: "#45D483"
-            else -> "#B18CFF"
+        val hex = when (prefs.getString("theme", "Galaxy")) {
+            "Neon", "Galaxy", "Neon Purple" -> "#B58AFF"
+            "Ocean", "Cyber Blue" -> "#55DDF5"
+            "Dark" -> "#9A91B8"
+            "Light", "Clean Light" -> "#8C83D8"
+            "Custom" -> prefs.getString("custom_accent_hex", "#B58AFF") ?: "#B58AFF"
+            else -> "#B58AFF"
         }
-        return try { Color.parseColor(hex) } catch (_: IllegalArgumentException) { Color.parseColor("#45D483") }
-    }
-
-    private fun darkAccentColor(): Int {
-        val hex = when (getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).getString("theme", "Neon Green")) {
-            "Neon Purple" -> "#54358F"
-            "Cyber Blue" -> "#145477"
-            "Crimson Red" -> "#762A39"
-            "Gold" -> "#765A20"
-            "Clean Light" -> "#174B91"
-            else -> "#54358F"
-        }
-        return Color.parseColor(hex)
+        return try { Color.parseColor(hex) } catch (_: IllegalArgumentException) { Color.parseColor("#B58AFF") }
     }
 
     private fun rounded(color: String, radius: Int) = GradientDrawable().apply {
@@ -249,8 +208,7 @@ class FloatingBubbleService : Service() {
         cornerRadius = dp(radius).toFloat()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         if (attached) {
