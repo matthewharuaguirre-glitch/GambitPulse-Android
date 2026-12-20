@@ -27,15 +27,18 @@ class FloatingBubbleService : Service() {
     private var selectedChessAppLabel = "Selected chess app"
     private var filipino = false
     private var selectedMode = "Best Move"
+    private var compactStyle = false
     private val modeViews = mutableListOf<TextView>()
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        filipino = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).getString("language", "en") == "fil"
+        val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        filipino = preferences.getString("language", "en") == "fil"
+        compactStyle = preferences.getString("bubble_style", "Glass") == "Compact"
         buildOverlay()
         params = WindowManager.LayoutParams(
-            dp(276),
+            dp(if (compactStyle) 248 else 276),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -61,12 +64,12 @@ class FloatingBubbleService : Service() {
         val accent = accentColor()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(if (compactStyle) 10 else 14), dp(if (compactStyle) 9 else 12), dp(if (compactStyle) 10 else 14), dp(if (compactStyle) 9 else 12))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.parseColor("#2B1B4A"), Color.parseColor("#17172F"), Color.parseColor("#102236"))
             ).apply {
-                cornerRadius = dp(22).toFloat()
+                cornerRadius = dp(if (compactStyle) 15 else 22).toFloat()
                 setStroke(dp(1), accent)
             }
             elevation = dp(24).toFloat()
