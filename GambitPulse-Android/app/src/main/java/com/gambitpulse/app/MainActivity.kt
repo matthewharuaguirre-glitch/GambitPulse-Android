@@ -156,12 +156,12 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFF9B65FF), Color(0xFF3C226C)))), contentAlignment = Alignment.Center) { Text("♞", fontSize = 30.sp, color = Color.White) }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("ChessPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
+            Column(Modifier.fillMaxSize()) { Text("ChessPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
             TextButton(onClick = { navigate("Settings") }) { Text("⚙", color = Violet, fontSize = 25.sp) }
         }
         Glass(Modifier.fillMaxWidth(), Color(0xFF9B73FF)) {
             Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF38215F), Color(0xFF1B1936), Color(0xFF10283A)))).padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("ANALYZE YOUR GAME", color = Color(0xFFD7C4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                     Text("Analyze Your Game", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     Text("Get the best moves, explanations and more!", color = Muted, fontSize = 12.sp)
@@ -188,7 +188,7 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
 @Composable
 private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit, play: () -> Unit) {
     val moves = listOf("Nf3", "d4", "Bb5", "O-O", "Re1")
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text("‹", color = Violet, fontSize = 30.sp, modifier = Modifier.clickable { back() }); Text("Analysis", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp)); Text("♛", color = Color(0xFFFFD36B), fontSize = 25.sp) }
         if (showEvaluation) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stat("+0.32", "EVALUATION", Modifier.weight(1f)); Stat("18/24", "DEPTH", Modifier.weight(1f)); Stat("8.3M", "NODES", Modifier.weight(1f)) }
         Glass(Modifier.fillMaxWidth(), accent) {
@@ -254,7 +254,7 @@ private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String) {
 
 @Composable
 private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, back:()->Unit) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("Settings", back)
         Group("APPEARANCE") {
             ValueRow("Theme", theme, openThemes)
@@ -278,7 +278,7 @@ private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, se
 
 @Composable
 private fun EnginesPage(apps:List<ChessApp>, selected:String?, select:(String)->Unit, status:String, busy:Boolean, test:()->Unit, back:()->Unit) {
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("Chess Engines", back)
         Group("STOCKFISH 19") {
             Text("Engine integrated", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -295,7 +295,7 @@ private fun EnginesPage(apps:List<ChessApp>, selected:String?, select:(String)->
 
 @Composable
 private fun FeaturePage(title:String, description:String, icon:String, action:(()->Unit)?, back:()->Unit) {
-    Column(Modifier.weight(1f).padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Heading(title, back)
         Group(title) {
             Text(icon, color = Violet, fontSize = 48.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -319,7 +319,7 @@ private fun ThemePicker(theme:String, accent:Color, select:(String)->Unit, setAc
                 }
                 if(tab=="Themes") {
                     listOf("Neon","Dark","Light","Ocean","Galaxy").chunked(2).forEach { pair -> Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { name -> Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).border(1.dp,if(theme==name) accent else Color(0xFF4A4264),RoundedCornerShape(12.dp)).background(Color(0xFF211A39)).clickable { select(name) }.padding(10.dp)) {
+                        pair.forEach { name -> Column(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).border(1.dp,if(theme==name) accent else Color(0xFF4A4264),RoundedCornerShape(12.dp)).background(Color(0xFF211A39)).clickable { select(name) }.padding(10.dp)) {
                             Box(Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(7.dp)).background(when(name) { "Ocean"->Color(0xFF17617A); "Dark"->Color(0xFF25243B); "Light"->Color(0xFF9B91C9); else->Color(0xFF633AA0) }))
                             Text(name+(if(theme==name) " ✓" else ""), color=Color.White, fontSize=12.sp, modifier=Modifier.padding(top=6.dp))
                         } }
@@ -354,7 +354,7 @@ private fun Glass(modifier:Modifier=Modifier,border:Color=Color(0x665F4A91),cont
 @Composable private fun MenuRow(icon:String,title:String,subtitle:String,onClick:()->Unit) {
     Glass(Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF39275A)),contentAlignment=Alignment.Center) { Text(icon,color=Violet,fontSize=20.sp) }
-        Column(Modifier.weight(1f).padding(start=11.dp)) { Text(title,color=Color.White,fontSize=14.sp,fontWeight=FontWeight.SemiBold); Text(subtitle,color=Muted,fontSize=10.sp) }
+        Column(Modifier.fillMaxSize().padding(start=11.dp)) { Text(title,color=Color.White,fontSize=14.sp,fontWeight=FontWeight.SemiBold); Text(subtitle,color=Muted,fontSize=10.sp) }
         Text("›",color=Cyan,fontSize=24.sp)
     } }
 }
