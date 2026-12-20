@@ -23,6 +23,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.gambitpulse.core.engine.Stockfish19Engine
@@ -67,13 +70,30 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
 
         setContent {
+            var selectedTheme by remember { mutableStateOf(preferences.getString("theme", "Neon Green") ?: "Neon Green") }
+            var customAccentHex by remember { mutableStateOf(preferences.getString("custom_accent_hex", "#45D483") ?: "#45D483") }
+            var bubbleShape by remember { mutableStateOf(preferences.getString("bubble_shape", "Circle") ?: "Circle") }
+            var bubbleSize by remember { mutableStateOf(preferences.getFloat("bubble_size", 58f)) }
+            val accentColor = remember(selectedTheme, customAccentHex) {
+                val hex = when (selectedTheme) {
+                    "Neon Purple" -> "#B18CFF"
+                    "Cyber Blue" -> "#48C9FF"
+                    "Crimson Red" -> "#FF5368"
+                    "Gold" -> "#F5C451"
+                    "Clean Light" -> "#2876D2"
+                    "Custom" -> customAccentHex
+                    else -> "#45D483"
+                }
+                try { Color(android.graphics.Color.parseColor(hex)) }
+                catch (_: IllegalArgumentException) { Color(0xFF45D483) }
+            }
             val colors = darkColorScheme(
-                primary = androidx.compose.ui.graphics.Color(0xFF45D483),
-                onPrimary = androidx.compose.ui.graphics.Color(0xFF062414),
-                secondary = androidx.compose.ui.graphics.Color(0xFF9A8CFF),
-                background = androidx.compose.ui.graphics.Color(0xFF0D1117),
-                surface = androidx.compose.ui.graphics.Color(0xFF171E29),
-                onSurface = androidx.compose.ui.graphics.Color(0xFFF2F5F8)
+                primary = accentColor,
+                onPrimary = Color(0xFF07130D),
+                secondary = Color(0xFF9A8CFF),
+                background = if (selectedTheme == "Clean Light") Color(0xFFF1F5F9) else Color(0xFF080E16),
+                surface = if (selectedTheme == "Clean Light") Color(0xFFFFFFFF) else Color(0xFF121D2A),
+                onSurface = if (selectedTheme == "Clean Light") Color(0xFF17212B) else Color(0xFFF2F5F8)
             )
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -121,6 +141,64 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putString("language", if (filipino) "fil" else "en").apply()
                             }) {
                                 Text(if (filipino) "FIL" else "EN")
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(if (filipino) "Hitsura at tema" else "Appearance & themes", style = MaterialTheme.typography.titleLarge)
+                                Text(if (filipino) "Pumili ng kulay para sa app at floating bubble." else "Choose a visual theme for the app and floating bubble.", style = MaterialTheme.typography.bodyMedium)
+                                val themeNames = listOf("Neon Green", "Neon Purple", "Cyber Blue", "Crimson Red", "Gold", "Clean Light", "Custom")
+                                themeNames.chunked(2).forEach { pair ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        pair.forEach { name ->
+                                            TextButton(
+                                                onClick = {
+                                                    selectedTheme = name
+                                                    preferences.edit().putString("theme", name).apply()
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(if (selectedTheme == name) "✓ $name" else name, color = if (selectedTheme == name) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                if (selectedTheme == "Custom") {
+                                    OutlinedTextField(
+                                        value = customAccentHex,
+                                        onValueChange = {
+                                            customAccentHex = it
+                                            preferences.edit().putString("custom_accent_hex", it).apply()
+                                        },
+                                        label = { Text("Accent HEX (example #45D483)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Text(if (filipino) "Hugis ng bubble" else "Bubble shape", style = MaterialTheme.typography.titleMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Circle", "Rounded").forEach { shape ->
+                                        TextButton(onClick = {
+                                            bubbleShape = shape
+                                            preferences.edit().putString("bubble_shape", shape).apply()
+                                        }) { Text(if (bubbleShape == shape) "✓ $shape" else shape) }
+                                    }
+                                }
+                                Text((if (filipino) "Laki ng bubble: " else "Bubble size: ") + bubbleSize.toInt() + " dp")
+                                Slider(
+                                    value = bubbleSize,
+                                    onValueChange = {
+                                        bubbleSize = it
+                                        preferences.edit().putFloat("bubble_size", it).apply()
+                                    },
+                                    valueRange = 48f..76f
+                                )
+                                Text(if (filipino) "Ang tema at mga setting ay mase-save kahit i-restart ang app." else "Your theme and bubble settings are saved when you restart the app.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
 
