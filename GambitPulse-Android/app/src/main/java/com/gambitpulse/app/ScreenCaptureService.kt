@@ -34,7 +34,6 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var recognizer: FenshotWebRecognizer? = null
     private var lastFrameAt = 0L
-    private var firstFrameReported = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -56,6 +55,7 @@ class ScreenCaptureService : Service() {
         }
 
         startCaptureForeground()
+        sendOverlayStatus("Starting screen capture and chess recognition…")
         try {
             recognizer?.close()
             recognizer = FenshotWebRecognizer(
@@ -92,10 +92,6 @@ class ScreenCaptureService : Service() {
                         } finally {
                             bitmap.recycle()
                         }
-                        if (!firstFrameReported) {
-                            firstFrameReported = true
-                            sendOverlayStatus("Screen capture active • loading recognition model")
-                        }
                     }
                 } catch (error: Exception) {
                     sendOverlayStatus("Frame processing failed: ${error.message ?: "unknown error"}")
@@ -122,7 +118,7 @@ class ScreenCaptureService : Service() {
                 Handler(Looper.getMainLooper())
             )
             if (virtualDisplay == null) throw IllegalStateException("Android could not start screen capture.")
-            sendOverlayStatus("Screen capture active • loading recognition model")
+            sendOverlayStatus("Screen capture active • sending frames to recognizer")
         } catch (error: Exception) {
             sendOverlayStatus("Screen capture failed: ${error.message ?: "unknown error"}")
             stopCapture()
