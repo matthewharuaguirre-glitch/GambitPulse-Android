@@ -100,8 +100,8 @@ class MainActivity : ComponentActivity() {
                         "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, { testEngine(depth.toInt()) }, { page = "Home" })
                         "Themes & Style" -> FeaturePage("Themes & Style", "Choose your neon palette, board appearance, piece style and glow effects.", "✦", { showTheme = true }, { page = "Home" })
                         "Saved" -> FeaturePage("Saved Analysis", "Your saved positions and important moves will appear here.", "▣", null, { page = "Home" })
-                        "Premium" -> FeaturePage("ChessPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
-                        else -> FeaturePage("About ChessPulse", "Your AI Chess Assistant\\nVersion 2.4.0\\nPowered by Stockfish 19.", "♞", null, { page = "Home" })
+                        "Premium" -> FeaturePage("GambitPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
+                        else -> FeaturePage("About GambitPulse", "Your AI Chess Assistant\\nVersion 2.4.0\\nPowered by Stockfish 19.", "♞", null, { page = "Home" })
                     }
                     }
                     if (page in listOf("Home", "Analysis", "Saved", "Premium")) BottomTabs(page) { page = it }
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                 if (askOverlay) AlertDialog(
                     onDismissRequest = { askOverlay = false },
                     title = { Text("Allow floating bubble?") },
-                    text = { Text("ChessPulse needs permission to appear over your chess app. Android Settings will open only if you choose Allow.") },
+                    text = { Text("GambitPulse needs permission to appear over your chess app. Android Settings will open only if you choose Allow.") },
                     confirmButton = { TextButton(onClick = {
                         askOverlay = false
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
@@ -156,7 +156,7 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFF9B65FF), Color(0xFF3C226C)))), contentAlignment = Alignment.Center) { Text("♞", fontSize = 30.sp, color = Color.White) }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("ChessPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
+            Column(Modifier.weight(1f)) { Text("GambitPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
             TextButton(onClick = { navigate("Settings") }) { Text("⚙", color = Violet, fontSize = 25.sp) }
         }
         Glass(Modifier.fillMaxWidth(), Color(0xFF9B73FF)) {
@@ -174,7 +174,7 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
         MenuRow("♜", "Chess Engines", "Stockfish 19 • Chess.com / Lichess") { navigate("Chess Engines") }
         MenuRow("✦", "Themes & Style", "Customize colors, board and effects", customize)
         MenuRow("⚙", "Settings", "Analysis, appearance and floating bubble") { navigate("Settings") }
-        MenuRow("ⓘ", "About", "ChessPulse • Version 2.4.0") { navigate("About") }
+        MenuRow("ⓘ", "About", "GambitPulse • Version 2.4.0") { navigate("About") }
         Glass(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Stockfish 19", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(if (busy) "RUNNING" else "READY", color = Cyan, fontSize = 10.sp) }
