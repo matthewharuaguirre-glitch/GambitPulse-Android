@@ -76,8 +76,8 @@ class FloatingBubbleService : Service() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded("#111A25", 22).apply { setStroke(dp(1), accent) }
-            elevation = dp(14).toFloat()
+            background = rounded("#17112B", 24).apply { setStroke(dp(1), accent) }
+            elevation = dp(22).toFloat()
             visibility = View.GONE
         }
 
@@ -202,14 +202,14 @@ class FloatingBubbleService : Service() {
 
     private fun accentColor(): Int {
         val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-        val hex = when (prefs.getString("theme", "Neon Green")) {
+        val hex = when (prefs.getString("theme", "Neon Purple")) {
             "Neon Purple" -> "#B18CFF"
             "Cyber Blue" -> "#48C9FF"
             "Crimson Red" -> "#FF5368"
             "Gold" -> "#F5C451"
             "Clean Light" -> "#2876D2"
             "Custom" -> prefs.getString("custom_accent_hex", "#45D483") ?: "#45D483"
-            else -> "#45D483"
+            else -> "#B18CFF"
         }
         return try { Color.parseColor(hex) } catch (_: IllegalArgumentException) { Color.parseColor("#45D483") }
     }
@@ -221,7 +221,7 @@ class FloatingBubbleService : Service() {
             "Crimson Red" -> "#762A39"
             "Gold" -> "#765A20"
             "Clean Light" -> "#174B91"
-            else -> "#145338"
+            else -> "#54358F"
         }
         return Color.parseColor(hex)
     }
