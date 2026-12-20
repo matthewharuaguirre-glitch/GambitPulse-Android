@@ -7,6 +7,8 @@ import android.provider.Settings
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +37,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.gambitpulse.core.engine.Stockfish19Engine
@@ -126,16 +130,17 @@ class MainActivity : ComponentActivity() {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF090716), Color(0xFF160D2B), Color(0xFF080E18))))
                             .verticalScroll(rememberScrollState())
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
-                                Text(title, style = MaterialTheme.typography.headlineLarge)
+                                Text("♟  GAMBITPULSE", style = MaterialTheme.typography.headlineLarge, color = Color(0xFFE9DFFF))
                                 Text(
                                     if (filipino) "Iyong chess companion" else "Your chess companion",
-                                    color = MaterialTheme.colorScheme.secondary,
+                                    color = Color(0xFFBCA8F5),
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -149,7 +154,9 @@ class MainActivity : ComponentActivity() {
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp))
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(if (filipino) "Hitsura at tema" else "Appearance & themes", style = MaterialTheme.typography.titleLarge)
