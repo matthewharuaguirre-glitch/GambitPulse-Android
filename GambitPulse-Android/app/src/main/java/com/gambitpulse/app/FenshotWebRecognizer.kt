@@ -8,6 +8,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.Gravity
+import android.view.WindowManager
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,6 +28,7 @@ internal class FenshotWebRecognizer(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val webView = WebView(context)
+    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     @Volatile private var pageReady = false
     @Volatile private var scanInFlight = false
     @Volatile private var closed = false
@@ -94,6 +97,13 @@ internal class FenshotWebRecognizer(
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = WebViewClient()
         webView.addJavascriptInterface(bridge, "GambitBridge")
+        webView.alpha = 0f
+        windowManager.addView(webView, WindowManager.LayoutParams(
+            2, 2,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START })
         webView.loadDataWithBaseURL(
             "https://gambitpulse.local/",
             HTML,
@@ -137,6 +147,7 @@ internal class FenshotWebRecognizer(
         main.post {
             webView.removeJavascriptInterface("GambitBridge")
             webView.stopLoading()
+            try { windowManager.removeView(webView) } catch (_: Exception) { }
             webView.loadUrl("about:blank")
             webView.destroy()
         }
@@ -152,7 +163,7 @@ let busy = false;
 const MODEL = "https://cdn.jsdelivr.net/npm/@scoriiu/fenshot@0.1.8/model/chess-tiles-v2.onnx";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/";
 try {
-  const fenshot = await import("https://esm.sh/@scoriiu/fenshot@0.1.8?external=onnxruntime-web");
+  const fenshot = await import("https://esm.sh/@scoriiu/fenshot@0.1.8?bundle&deps=onnxruntime-web@1.26.0");
   recognizer = fenshot.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Model load timed out")), 45000);
