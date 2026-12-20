@@ -22,6 +22,7 @@ class FloatingBubbleService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var root: LinearLayout
     private lateinit var appLine: TextView
+    private lateinit var captureLine: TextView
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
     private var selectedChessAppLabel = "Selected chess app"
@@ -53,9 +54,15 @@ class FloatingBubbleService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_START_ANALYSIS) {
-            selectedChessAppLabel = intent.getStringExtra(EXTRA_CHESS_APP_LABEL) ?: "Selected chess app"
-            if (::appLine.isInitialized) appLine.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel
+        when (intent?.action) {
+            ACTION_START_ANALYSIS -> {
+                selectedChessAppLabel = intent.getStringExtra(EXTRA_CHESS_APP_LABEL) ?: "Selected chess app"
+                if (::appLine.isInitialized) appLine.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel
+            }
+            ACTION_CAPTURE_STATUS -> {
+                val status = intent.getStringExtra(EXTRA_CAPTURE_STATUS) ?: "Waiting for screen capture"
+                if (::captureLine.isInitialized) captureLine.text = status
+            }
         }
         return START_NOT_STICKY
     }
@@ -95,6 +102,10 @@ class FloatingBubbleService : Service() {
             setPadding(0, dp(4), 0, dp(9))
         }
         root.addView(appLine)
+        captureLine = label("Screen capture not started.", 9f, "#8F88A8", false).apply {
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        root.addView(captureLine)
 
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -102,9 +113,9 @@ class FloatingBubbleService : Service() {
             background = rounded("#30244C", 13).apply { setStroke(dp(1), Color.parseColor("#665F4A91")) }
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        stats.addView(label("+0.32", 19f, "#FFFFFF", true), LinearLayout.LayoutParams(dp(75), dp(30)))
-        stats.addView(label("DEPTH 18", 10f, "#55E7FF", true), LinearLayout.LayoutParams(0, dp(30), 1f))
-        stats.addView(label("PREVIEW", 8f, "#BBA8E7", true))
+        stats.addView(label("—", 19f, "#FFFFFF", true), LinearLayout.LayoutParams(dp(75), dp(30)))
+        stats.addView(label("WAITING FOR BOARD", 9f, "#55E7FF", true), LinearLayout.LayoutParams(0, dp(30), 1f))
+        stats.addView(label("NO FEN", 8f, "#BBA8E7", true))
         root.addView(stats)
 
         root.addView(label("BEST MOVE", 9f, "#BBA8E7", true).apply {
@@ -115,11 +126,11 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         best.addView(label("♞", 24f, "#55E7FF", true), LinearLayout.LayoutParams(dp(36), dp(36)))
-        best.addView(label("Nf3", 21f, "#FFFFFF", true))
-        best.addView(label("  Controls the center", 10f, "#BDB6D2", false), LinearLayout.LayoutParams(0, dp(34), 1f))
+        best.addView(label("Waiting...", 16f, "#FFFFFF", true))
+        best.addView(label("  No position received", 10f, "#BDB6D2", false), LinearLayout.LayoutParams(0, dp(34), 1f))
         root.addView(best)
 
-        root.addView(label("☼  Nf3 controls the center.", 11f, "#D5C9EF", false).apply {
+        root.addView(label("No chess position has been recognized yet.", 11f, "#D5C9EF", false).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = rounded("#211D39", 11)
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
@@ -149,7 +160,7 @@ class FloatingBubbleService : Service() {
         }
         root.addView(modes)
 
-        root.addView(label("Board detection is not connected yet — preview values only.", 9f, "#8F88A8", false).apply {
+        root.addView(label("Analysis will appear after a valid board position is recognized.", 9f, "#8F88A8", false).apply {
             setPadding(0, dp(8), 0, dp(5))
         })
 
@@ -225,6 +236,8 @@ class FloatingBubbleService : Service() {
 
     companion object {
         const val ACTION_START_ANALYSIS = "com.gambitpulse.app.action.START_ANALYSIS"
+        const val ACTION_CAPTURE_STATUS = "com.gambitpulse.app.action.CAPTURE_STATUS"
         const val EXTRA_CHESS_APP_LABEL = "extra_chess_app_label"
+        const val EXTRA_CAPTURE_STATUS = "extra_capture_status"
     }
 }
