@@ -1,15 +1,30 @@
+workflows:
+  gambitpulse-android:
+    name: GambitPulse Android Build
+    max_build_duration: 60
+    instance_type: linux_x2
 
-      - name: Align Java and Kotlin targets
+    environment:
+      java: 17
+
+    scripts:
+      - name: Extract and build Android project
         script: |
-          cd /tmp/gambitpulse/GambitPulse-Android
-          cat >> build.gradle.kts <<'GRADLE'
-          gradle.projectsEvaluated {
-              allprojects {
-                  tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
-                      sourceCompatibility = "17"
-                      targetCompatibility = "17"
-                  }
-              }
-          }
-          GRADLE
-          
+          set -e
+
+          mkdir -p /tmp/gambitpulse
+          unzip -o GambitPulse-Android-Phone-Build.zip -d /tmp/gambitpulse
+
+          PROJECT_DIR=$(find /tmp/gambitpulse -name gradlew -type f -print -quit | xargs dirname)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: Gradle wrapper not found in ZIP."
+            exit 1
+          fi
+
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+    artifacts:
+      - "**/build/outputs/**/*.apk"
