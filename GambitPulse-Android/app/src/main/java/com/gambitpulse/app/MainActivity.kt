@@ -85,9 +85,9 @@ class MainActivity : ComponentActivity() {
                             },
                             { page = it }, { showTheme = true }
                         )
-                        "Analysis" -> AnalysisPage(arrows, move, explanationOpen, { explanationOpen = !explanationOpen }, { move = (move - 1).coerceAtLeast(0) }, { move = (move + 1).coerceAtMost(4) }, { move = if (move == 4) 0 else move + 1 })
+                        "Analysis" -> AnalysisPage(accent, arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1).coerceAtLeast(0) }, { move = (move + 1).coerceAtMost(4) }, { move = if (move == 4) 0 else move + 1 })
                         "Settings" -> SettingsPage(
-                            depth, { depth = it; prefs.edit().putFloat("engine_depth", it).apply() },
+                            theme, { showTheme = true }, depth, { depth = it; prefs.edit().putFloat("engine_depth", it).apply() },
                             arrows, { arrows = it; prefs.edit().putBoolean("show_arrows", it).apply() },
                             evaluation, { evaluation = it; prefs.edit().putBoolean("show_evaluation", it).apply() },
                             explain, { explain = it; prefs.edit().putBoolean("explain_moves", it).apply() },
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                             bubbleStyle, { bubbleStyle = it; prefs.edit().putString("bubble_style", it).apply() },
                             { page = "Home" }
                         )
-                        "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, { testEngine() }, { page = "Home" })
+                        "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, { testEngine(depth.toInt()) }, { page = "Home" })
                         "Themes & Style" -> FeaturePage("Themes & Style", "Choose your neon palette, board appearance, piece style and glow effects.", "✦", { showTheme = true }, { page = "Home" })
                         "Saved" -> FeaturePage("Saved Analysis", "Your saved positions and important moves will appear here.", "▣", null, { page = "Home" })
                         "Premium" -> FeaturePage("ChessPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
@@ -135,12 +135,12 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
-    private fun testEngine() {
+    private fun testEngine(depth: Int) {
         stockfishBusy.value = true
         stockfishStatus.value = "Starting Stockfish 19..."
         lifecycleScope.launch {
             try {
-                val report = Stockfish19Engine(applicationContext).analyze(depth = 12)
+                val report = Stockfish19Engine(applicationContext).analyze(depth = depth)
                 val line = report.variations.firstOrNull()
                 val score = line?.mateIn?.let { "Mate in " + it } ?: line?.scoreCentipawns?.let { String.format(Locale.US, "%.2f", it / 100.0) } ?: "Unavailable"
                 stockfishStatus.value = if (report.completed) report.engineName + "\\nBest move: " + report.bestMoveUci + "\\nDepth: " + report.depth + "\\nEvaluation: " + score + "\\nNodes: " + report.nodes else report.diagnostics.joinToString("\\n")
@@ -186,20 +186,20 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
 }
 
 @Composable
-private fun AnalysisPage(arrows: Boolean, move: Int, expanded: Boolean, toggle: () -> Unit, prev: () -> Unit, next: () -> Unit, play: () -> Unit) {
+private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit, play: () -> Unit) {
     val moves = listOf("Nf3", "d4", "Bb5", "O-O", "Re1")
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Text("‹", color = Violet, fontSize = 30.sp, modifier = Modifier.clickable { prev() }); Text("Analysis", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp)); Text("♛", color = Color(0xFFFFD36B), fontSize = 25.sp) }
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stat("+0.32", "EVALUATION", Modifier.weight(1f)); Stat("18/24", "DEPTH", Modifier.weight(1f)); Stat("8.3M", "NODES", Modifier.weight(1f)) }
-        Glass(Modifier.fillMaxWidth(), Cyan) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Text("‹", color = Violet, fontSize = 30.sp, modifier = Modifier.clickable { back() }); Text("Analysis", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp)); Text("♛", color = Color(0xFFFFD36B), fontSize = 25.sp) }
+        if (showEvaluation) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { Stat("+0.32", "EVALUATION", Modifier.weight(1f)); Stat("18/24", "DEPTH", Modifier.weight(1f)); Stat("8.3M", "NODES", Modifier.weight(1f)) }
+        Glass(Modifier.fillMaxWidth(), accent) {
             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("♞", color = Cyan, fontSize = 30.sp)
                 Column(Modifier.fillMaxSize().padding(start = 10.dp)) { Text("BEST MOVE", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold); Text(moves[move], color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                 Text("TOP LINE", color = Cyan, fontSize = 10.sp)
             }
         }
-        Board(arrows)
-        Glass(Modifier.fillMaxWidth()) {
+        Board(arrows, boardStyle, pieceStyle)
+        if (explainMoves) Glass(Modifier.fillMaxWidth()) {
             Column(Modifier.clickable { toggle() }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("☼", color = Color(0xFFFFD36B), fontSize = 22.sp); Text("Explanation", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp)); Text(if (expanded) "⌃" else "⌄", color = Muted) }
                 if (expanded) Text("Nf3 is the best move, controlling the center and preparing to castle.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
@@ -220,7 +220,7 @@ private fun AnalysisPage(arrows: Boolean, move: Int, expanded: Boolean, toggle: 
 }
 
 @Composable
-private fun Board(showArrow: Boolean) {
+private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String) {
     val board = listOf(
         listOf("♜","♞","♝","♛","♚","♝","♞","♜"), List(8){"♟"}, List(8){""}, List(8){""},
         List(8){""}, List(8){""}, List(8){"♙"}, listOf("♖","♘","♗","♕","♔","♗","♘","♖")
@@ -230,8 +230,8 @@ private fun Board(showArrow: Boolean) {
         Column(Modifier.fillMaxSize()) {
             board.forEachIndexed { r, row -> Row(Modifier.weight(1f)) {
                 row.forEachIndexed { c, piece ->
-                    Box(Modifier.weight(1f).fillMaxHeight().background(if (selected == r*8+c) Color(0xFF4A8C9C) else if ((r+c)%2==0) Color(0xFFD7C9EE) else Color(0xFF765D9D)).clickable { selected = r*8+c }, contentAlignment = Alignment.Center) {
-                        if (piece.isNotEmpty()) Text(piece, fontSize = 26.sp, color = if (r < 2) Color(0xFF211A32) else Color.White)
+                    Box(Modifier.weight(1f).fillMaxHeight().background(if (selected == r*8+c) Color(0xFF4A8C9C) else if (boardStyle == "Modern") { if ((r+c)%2==0) Color(0xFFD7C9EE) else Color(0xFF765D9D) } else { if ((r+c)%2==0) Color(0xFFE8DCC4) else Color(0xFF8A9B72) }).clickable { selected = r*8+c }, contentAlignment = Alignment.Center) {
+                        if (piece.isNotEmpty()) Text(piece, fontSize = if (pieceStyle == "Modern") 23.sp else 26.sp, color = if (r < 2) Color(0xFF211A32) else Color.White)
                     }
                 }
             } }
@@ -253,11 +253,11 @@ private fun Board(showArrow: Boolean) {
 }
 
 @Composable
-private fun SettingsPage(depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, back:()->Unit) {
+private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, back:()->Unit) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("Settings", back)
         Group("APPEARANCE") {
-            ValueRow("Theme", "Neon Purple")
+            ValueRow("Theme", theme, openThemes)
             ValueRow("Board Style", board+"  ⌄") { setBoard(if(board=="Modern") "Classic" else "Modern") }
             ValueRow("Piece Style", pieces+"  ⌄") { setPieces(if(pieces=="Classic") "Modern" else "Classic") }
             SwitchRow("Custom Colors", custom, setCustom)
