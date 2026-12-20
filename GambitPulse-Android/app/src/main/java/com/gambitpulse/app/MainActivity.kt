@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -81,6 +82,10 @@ class MainActivity : ComponentActivity() {
                     }
                     var filipino by remember {
                         mutableStateOf(preferences.getString("language", "en") == "fil")
+                    }
+                    var showOverlayPrompt by remember {
+                        mutableStateOf(!Settings.canDrawOverlays(this@MainActivity) &&
+                            !preferences.getBoolean("overlay_prompted_once", false))
                     }
                     val overlayGranted by overlayAllowed
                     val testingEngine by stockfishBusy
@@ -195,12 +200,7 @@ class MainActivity : ComponentActivity() {
                                 Text(permissionText, style = MaterialTheme.typography.bodyMedium)
                                 if (!overlayGranted) {
                                     Button(
-                                        onClick = {
-                                            startActivity(Intent(
-                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                Uri.parse("package:" + packageName)
-                                            ))
-                                        },
+                                        onClick = { showOverlayPrompt = true },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(if (filipino) "Buksan ang mga pahintulot" else "Open permission settings")
@@ -254,19 +254,46 @@ class MainActivity : ComponentActivity() {
                         }
                         Spacer(Modifier.height(8.dp))
                     }
-                }
-            }
-        }
 
-        // First launch: ask once. After the user grants permission and returns, onResume shows the bubble.
-        if (!preferences.getBoolean("overlay_prompted_once", false)) {
-            preferences.edit().putBoolean("overlay_prompted_once", true).apply()
-            window.decorView.post {
-                if (!Settings.canDrawOverlays(this)) {
-                    startActivity(Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + packageName)
-                    ))
+                    if (showOverlayPrompt) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                showOverlayPrompt = false
+                                preferences.edit().putBoolean("overlay_prompted_once", true).apply()
+                            },
+                            title = {
+                                Text(if (filipino) "Pahintulot para sa floating bubble" else "Allow floating bubble?")
+                            },
+                            text = {
+                                Text(
+                                    if (filipino)
+                                        "Kailangan ng GambitPulse ang pahintulot na lumitaw sa ibabaw ng chess app para maipakita ang floating bubble. Bubuksan lang ang Settings kapag pinili mo ang Payagan."
+                                    else
+                                        "GambitPulse needs permission to appear over your chess app so it can show the floating bubble. Android Settings will open only if you choose Allow."
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showOverlayPrompt = false
+                                    preferences.edit().putBoolean("overlay_prompted_once", true).apply()
+                                    startActivity(Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:" + packageName)
+                                    ))
+                                }) {
+                                    Text(if (filipino) "Payagan" else "Allow")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showOverlayPrompt = false
+                                    preferences.edit().putBoolean("overlay_prompted_once", true).apply()
+                                }) {
+                                    Text(if (filipino) "Hindi ngayon" else "Not now")
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
