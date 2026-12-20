@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private val overlayAllowed = mutableStateOf(false)
     private val stockfishBusy = mutableStateOf(false)
     private val stockfishStatus = mutableStateOf("Stockfish 19 has not been tested yet.")
+    private val bubbleRunning = mutableStateOf(false)
 
     private val supportedChessPackages = listOf(
         "com.chess" to "Chess.com",
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
                     val overlayGranted by overlayAllowed
                     val testingEngine by stockfishBusy
                     val engineMessage by stockfishStatus
+                    val floatingBubbleRunning by bubbleRunning
 
                     Column(
                         modifier = Modifier
@@ -182,8 +184,36 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Text(if (overlayGranted) "Review overlay permission" else "Allow display over other apps")
                         }
+                        Button(
+                            onClick = {
+                                if (Settings.canDrawOverlays(this@MainActivity)) {
+                                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java))
+                                    bubbleRunning.value = true
+                                } else {
+                                    val permissionIntent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:" + packageName)
+                                    )
+                                    startActivity(permissionIntent)
+                                }
+                            },
+                            enabled = overlayGranted && !floatingBubbleRunning,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (floatingBubbleRunning) "Floating bubble is running" else "Start floating bubble")
+                        }
+                        Button(
+                            onClick = {
+                                stopService(Intent(this@MainActivity, FloatingBubbleService::class.java))
+                                bubbleRunning.value = false
+                            },
+                            enabled = floatingBubbleRunning,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Stop floating bubble")
+                        }
                         Text(
-                            "The mode picker is available in the floating bubble, not on this screen.",
+                            "The mode picker is available inside the floating bubble only. Live chess analysis is planned for Phase 5.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
