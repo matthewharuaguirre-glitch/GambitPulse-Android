@@ -153,7 +153,7 @@ class FloatingBubbleService : Service() {
             setPadding(0, dp(8), 0, dp(5))
         })
 
-        root.addView(label("Stop Analysis", 11f, "#FFFFFF", true).apply {
+        root.addView(label("Quit Analysis", 11f, "#FFFFFF", true).apply {
             gravity = Gravity.CENTER
             background = rounded("#73384C", 11).apply { setStroke(dp(1), Color.parseColor("#D56A91")) }
             setOnClickListener { stopSelf() }
