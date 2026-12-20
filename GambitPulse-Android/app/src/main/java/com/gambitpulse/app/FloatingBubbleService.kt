@@ -29,10 +29,12 @@ class FloatingBubbleService : Service() {
     private var attached = false
     private var selectedMode = "Best Move"
     private var selectedChessAppLabel = "Selected chess app"
+    private var filipino = false
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        filipino = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).getString("language", "en") == "fil"
         buildOverlay()
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -72,21 +74,21 @@ class FloatingBubbleService : Service() {
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded("#171923", 18)
+            background = rounded("#111A25", 20).apply { setStroke(dp(1), Color.parseColor("#344456")) }
             visibility = View.GONE
         }
 
-        val heading = label("GambitPulse", 17f, "#FFFFFF", true)
+        val heading = label(if (filipino) "GambitPulse • KATULONG" else "GambitPulse • ASSISTANT", 15f, "#FFFFFF", true)
         panel.addView(heading)
         panel.addView(label("Target: " + selectedChessAppLabel + "\\nWaiting for board capture integration.", 12f, "#B9C0D0", false).apply {
             setPadding(0, dp(4), 0, dp(8))
         })
 
         listOf("Best Move", "Explain", "Practice").forEach { mode ->
-            val option = label(mode, 14f, "#FFFFFF", true).apply {
+            val option = label(modeLabel(mode), 14f, "#FFFFFF", true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = rounded(if (mode == selectedMode) "#315B45" else "#292D3B", 12)
+                background = rounded(if (mode == selectedMode) "#176B45" else "#202B39", 12)
                 setOnClickListener {
                     selectedMode = mode
                     refreshModeOptions()
@@ -97,14 +99,14 @@ class FloatingBubbleService : Service() {
             })
         }
         panel.addView(label(
-            "Assistant controls are ready. Live board reading and move arrows are not connected yet.",
+            if (filipino) "Hindi pa aktibo ang live board reading at move arrows." else "Live board reading and move arrows are not connected yet.",
             11f, "#B9C0D0", false
         ).apply { setPadding(0, dp(5), 0, 0) })
 
-        val stopButton = label("Stop GambitPulse", 13f, "#FFFFFF", true).apply {
+        val stopButton = label(if (filipino) "Ihinto ang GambitPulse" else "Stop GambitPulse", 13f, "#FFFFFF", true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded("#8B3038", 12)
+            background = rounded("#8B3038", 12).apply { setStroke(dp(1), Color.parseColor("#D65C68")) }
             setOnClickListener { stopSelf() }
         }
         panel.addView(stopButton, LinearLayout.LayoutParams(dp(190), dp(42)).apply {
@@ -113,7 +115,7 @@ class FloatingBubbleService : Service() {
 
         bubble = label("♟", 25f, "#FFFFFF", true).apply {
             gravity = Gravity.CENTER
-            background = rounded("#176B45", 100)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#35C978"), Color.parseColor("#11633F"))).apply { shape = GradientDrawable.OVAL; setStroke(dp(1), Color.parseColor("#8EF0B5")) }
             elevation = dp(8).toFloat()
             setOnTouchListener(dragListener)
         }
@@ -133,6 +135,13 @@ class FloatingBubbleService : Service() {
                 if (modes[index] == selectedMode) "#315B45" else "#292D3B", 12
             )
         }
+    }
+
+    private fun modeLabel(mode: String): String = if (!filipino) mode else when (mode) {
+        "Best Move" -> "Pinakamahusay na Galaw"
+        "Explain" -> "Ipaliwanag"
+        "Practice" -> "Magsanay"
+        else -> mode
     }
 
     private val dragListener = View.OnTouchListener { view, event ->
