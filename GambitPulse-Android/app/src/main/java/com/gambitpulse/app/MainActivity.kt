@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -28,11 +30,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.gambitpulse.core.engine.Stockfish19Engine
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 private data class ChessApp(val packageName: String, val label: String)
 
 class MainActivity : ComponentActivity() {
     private val overlayAllowed = mutableStateOf(false)
+    private val stockfishBusy = mutableStateOf(false)
+    private val stockfishStatus = mutableStateOf("Stockfish 19 has not been tested yet.")
 
     private val supportedChessPackages = listOf(
         "com.chess" to "Chess.com",
@@ -61,9 +69,14 @@ class MainActivity : ComponentActivity() {
                         mutableStateOf(preferences.getString("selected_chess_app", null))
                     }
                     val overlayGranted by overlayAllowed
+                    val testingEngine by stockfishBusy
+                    val engineMessage by stockfishStatus
 
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text("GambitPulse", style = MaterialTheme.typography.headlineLarge)
@@ -100,7 +113,9 @@ class MainActivity : ComponentActivity() {
                         Button(
                             onClick = {
                                 selectedPackage?.let { packageName ->
-                                    packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent -> startActivity(launchIntent) }
+                                    packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
+                                        startActivity(launchIntent)
+                                    }
                                 }
                             },
                             enabled = installedChessApps.any { it.packageName == selectedPackage },
@@ -108,6 +123,46 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Text("Open selected chess app")
                         }
+
+                        Spacer(Modifier.height(8.dp))
+                        Text("Stockfish 19 engine", style = MaterialTheme.typography.titleLarge)
+                        Text("Run a real engine check and analyze the starting chess position.")
+                        Button(
+                            onClick = {
+                                stockfishBusy.value = true
+                                stockfishStatus.value = "Starting Stockfish 19 and analyzing..."
+                                lifecycleScope.launch {
+                                    try {
+                                        val report = Stockfish19Engine(applicationContext).analyze(depth = 12)
+                                        val variation = report.variations.firstOrNull()
+                                        val score = variation?.mateIn?.let { "Mate in " + it }
+                                            ?: variation?.scoreCentipawns?.let {
+                                                "Evaluation: " + String.format(Locale.US, "%.2f", it / 100.0)
+                                            }
+                                            ?: "Evaluation unavailable"
+                                        stockfishStatus.value = if (report.completed) {
+                                            report.engineName +
+                                                "\nBest move: " + report.bestMoveUci +
+                                                "\nDepth: " + report.depth +
+                                                "\n" + score +
+                                                "\nNodes: " + report.nodes
+                                        } else {
+                                            report.diagnostics.joinToString("\n")
+                                        }
+                                    } catch (error: Exception) {
+                                        stockfishStatus.value =
+                                            "Stockfish test failed: " + (error.message ?: error.javaClass.simpleName)
+                                    } finally {
+                                        stockfishBusy.value = false
+                                    }
+                                }
+                            },
+                            enabled = !testingEngine,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (testingEngine) "Analyzing..." else "Test Stockfish 19")
+                        }
+                        Text(engineMessage, style = MaterialTheme.typography.bodyMedium)
 
                         Spacer(Modifier.height(8.dp))
                         Text("Floating bubble permission", style = MaterialTheme.typography.titleLarge)
@@ -119,7 +174,7 @@ class MainActivity : ComponentActivity() {
                             onClick = {
                                 val intent = Intent(
                                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:$packageName")
+                                    Uri.parse("package:" + packageName)
                                 )
                                 startActivity(intent)
                             },
