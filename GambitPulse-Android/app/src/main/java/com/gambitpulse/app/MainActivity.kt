@@ -153,10 +153,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
                             colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier.border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp))
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(if (filipino) "Hitsura at tema" else "Appearance & themes", style = MaterialTheme.typography.titleLarge)
