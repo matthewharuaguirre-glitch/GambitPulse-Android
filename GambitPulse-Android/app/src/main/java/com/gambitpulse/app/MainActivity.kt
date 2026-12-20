@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
         }
         val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
         setContent {
-            var theme by remember { mutableStateOf(prefs.getString("theme", "Galaxy") ?: "Galaxy") }
+            var theme by remember { mutableStateOf(prefs.getString("theme", "Neon") ?: "Neon") }
             var customAccent by remember { mutableStateOf(prefs.getString("custom_accent_hex", "#B58AFF") ?: "#B58AFF") }
             var page by remember { mutableStateOf("Home") }
             var selectedApp by remember { mutableStateOf(prefs.getString("selected_chess_app", null)) }
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                             },
                             { page = it }, { showTheme = true }
                         )
-                        "Analysis" -> AnalysisPage(accent, arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1).coerceAtLeast(0) }, { move = (move + 1).coerceAtMost(4) })
+                        "Analysis" -> AnalysisPage(accent, arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1 + 5) % 5 }, { move = (move + 1) % 5 })
                         "Settings" -> SettingsPage(
                             theme, { showTheme = true }, depth, { depth = it; prefs.edit().putFloat("engine_depth", it).apply() },
                             arrows, { arrows = it; prefs.edit().putBoolean("show_arrows", it).apply() },
