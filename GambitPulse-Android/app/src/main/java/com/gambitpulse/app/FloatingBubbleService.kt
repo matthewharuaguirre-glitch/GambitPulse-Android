@@ -87,6 +87,16 @@ class FloatingBubbleService : Service() {
             11f, "#B9C0D0", false
         ).apply { setPadding(0, dp(5), 0, 0) })
 
+        val stopButton = label("Stop GambitPulse", 13f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded("#8B3038", 12)
+            setOnClickListener { stopSelf() }
+        }
+        panel.addView(stopButton, LinearLayout.LayoutParams(dp(190), dp(42)).apply {
+            topMargin = dp(10)
+        })
+
         bubble = label("♟", 25f, "#FFFFFF", true).apply {
             gravity = Gravity.CENTER
             background = rounded("#176B45", 100)
