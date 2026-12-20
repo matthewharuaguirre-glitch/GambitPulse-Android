@@ -1,11 +1,14 @@
 package com.gambitpulse.app
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -35,18 +38,32 @@ private val Cyan = Color(0xFF55E7FF)
 private val Muted = Color(0xFFB8B2D0)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var screenCaptureLauncher: ActivityResultLauncher<Intent>
+    private var pendingCapturePackage: String? = null
+    private var installedChessApps: List<ChessApp> = emptyList()
     private val stockfishBusy = mutableStateOf(false)
     private val stockfishStatus = mutableStateOf("Stockfish 19 is ready.")
     private val supported = listOf("com.chess" to "Chess.com", "org.lichess.mobile" to "Lichess")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val requestedPackage = pendingCapturePackage
+            pendingCapturePackage = null
+            val consentData = result.data
+            if (result.resultCode == Activity.RESULT_OK && consentData != null && requestedPackage != null) {
+                launchChessApp(requestedPackage, installedChessApps, result.resultCode, consentData)
+            } else {
+                stockfishStatus.value = "Screen capture permission was not granted. No capture started."
+            }
+        }
         val apps = supported.mapNotNull { (pkg, _) ->
             try {
                 val info = packageManager.getApplicationInfo(pkg, 0)
                 ChessApp(pkg, packageManager.getApplicationLabel(info).toString())
             } catch (_: PackageManager.NameNotFoundException) { null }
         }
+        installedChessApps = apps
         val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
         val savedDepth = prefs.getFloat("engine_depth", MAX_ANALYSIS_DEPTH.toFloat())
         val migratedDepth = savedDepth.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat())
@@ -86,7 +103,7 @@ class MainActivity : ComponentActivity() {
                             {
                                 if (selectedApp == null) page = "Chess Engines"
                                 else if (!Settings.canDrawOverlays(this@MainActivity)) askOverlay = true
-                                else launchChessApp(selectedApp!!, apps)
+                                else requestScreenCapture(selectedApp!!)
                             },
                             { page = it }, { showTheme = true }
                         )
@@ -129,9 +146,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchChessApp(pkg: String, apps: List<ChessApp>) {
-        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
+    private fun requestScreenCapture(pkg: String) {
+        pendingCapturePackage = pkg
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun launchChessApp(pkg: String, apps: List<ChessApp>, resultCode: Int, resultData: Intent) {
+        val intent = packageManager.getLaunchIntentForPackage(pkg)
+        if (intent == null) {
+            stockfishStatus.value = "The selected chess app is no longer installed."
+            return
+        }
         val label = apps.firstOrNull { it.packageName == pkg }?.label ?: "Chess app"
+        startForegroundService(Intent(this, ScreenCaptureService::class.java).apply {
+            putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, resultData)
+        })
         startService(Intent(this, FloatingBubbleService::class.java).apply {
             action = FloatingBubbleService.ACTION_START_ANALYSIS
             putExtra(FloatingBubbleService.EXTRA_CHESS_APP_LABEL, label)
