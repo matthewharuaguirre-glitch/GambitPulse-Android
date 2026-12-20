@@ -1,0 +1,34 @@
+name: Extract GambitPulse Android source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "GambitPulse-Android-Phone-Build.zip"
+      - ".github/workflows/extract-source.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Extract Android project
+        run: |
+          if [ ! -d "GambitPulse-Android" ]; then
+            unzip -q "GambitPulse-Android-Phone-Build.zip" -d .
+          fi
+          test -f "GambitPulse-Android/app/src/main/java/com/gambitpulse/app/MainActivity.kt"
+          find GambitPulse-Android -maxdepth 3 -type f | head -80
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add GambitPulse-Android
+          if ! git diff --cached --quiet; then
+            git commit -m "Extract Android source for Phase 2"
+            git push
+          fi
