@@ -20,10 +20,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +44,6 @@ class MainActivity : ComponentActivity() {
     private val overlayAllowed = mutableStateOf(false)
     private val stockfishBusy = mutableStateOf(false)
     private val stockfishStatus = mutableStateOf("Stockfish 19 has not been tested yet.")
-    private val bubbleRunning = mutableStateOf(false)
 
     private val supportedChessPackages = listOf(
         "com.chess" to "Chess.com",
@@ -64,15 +66,34 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
 
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            val colors = darkColorScheme(
+                primary = androidx.compose.ui.graphics.Color(0xFF45D483),
+                onPrimary = androidx.compose.ui.graphics.Color(0xFF062414),
+                secondary = androidx.compose.ui.graphics.Color(0xFF9A8CFF),
+                background = androidx.compose.ui.graphics.Color(0xFF0D1117),
+                surface = androidx.compose.ui.graphics.Color(0xFF171E29),
+                onSurface = androidx.compose.ui.graphics.Color(0xFFF2F5F8)
+            )
+            MaterialTheme(colorScheme = colors) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var selectedPackage by remember {
                         mutableStateOf(preferences.getString("selected_chess_app", null))
+                    }
+                    var filipino by remember {
+                        mutableStateOf(preferences.getString("language", "en") == "fil")
                     }
                     val overlayGranted by overlayAllowed
                     val testingEngine by stockfishBusy
                     val engineMessage by stockfishStatus
-                    val floatingBubbleRunning by bubbleRunning
+                    val title = if (filipino) "GambitPulse" else "GambitPulse"
+                    val chooseText = if (filipino) "Pumili ng chess app" else "Choose your chess app"
+                    val startText = if (filipino) "Simulan ang Pagsusuri" else "Start Analyze"
+                    val permissionTitle = if (filipino) "Pahintulot sa floating bubble" else "Floating bubble permission"
+                    val permissionText = if (overlayGranted) {
+                        if (filipino) "Pinapayagan ang paglabas sa ibang app" else "Display over other apps is enabled"
+                    } else {
+                        if (filipino) "Payagan ang GambitPulse na lumutang sa ibang app." else "Allow GambitPulse to appear over other apps."
+                    }
 
                     Column(
                         modifier = Modifier
@@ -81,165 +102,171 @@ class MainActivity : ComponentActivity() {
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("GambitPulse", style = MaterialTheme.typography.headlineLarge)
-                        Text("Choose a chess app, then tap Start Analyze to open it with the floating assistant.")
-                        Text("Chess apps", style = MaterialTheme.typography.titleLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text(title, style = MaterialTheme.typography.headlineLarge)
+                                Text(
+                                    if (filipino) "Iyong chess companion" else "Your chess companion",
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            TextButton(onClick = {
+                                filipino = !filipino
+                                preferences.edit().putString("language", if (filipino) "fil" else "en").apply()
+                            }) {
+                                Text(if (filipino) "FIL" else "EN")
+                            }
+                        }
 
-                        if (installedChessApps.isEmpty()) {
-                            Text("No supported chess app was found. Install Chess.com or Lichess, then reopen GambitPulse.")
-                        } else {
-                            installedChessApps.forEach { app ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        selectedPackage = app.packageName
-                                        preferences.edit().putString("selected_chess_app", app.packageName).apply()
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(chooseText, style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    if (filipino) "Pumili ng app. Bubuksan ito kapag pinindot mo ang Simulan ang Pagsusuri."
+                                    else "Choose an app. GambitPulse will open it when you tap Start Analyze.",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                if (installedChessApps.isEmpty()) {
+                                    Text(if (filipino) "Walang suportadong chess app. I-install ang Chess.com o Lichess." else "No supported chess app found. Install Chess.com or Lichess.")
+                                } else {
+                                    installedChessApps.forEach { app ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    selectedPackage = app.packageName
+                                                    preferences.edit().putString("selected_chess_app", app.packageName).apply()
+                                                }
+                                                .padding(vertical = 5.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(app.label, style = MaterialTheme.typography.titleMedium)
+                                            RadioButton(
+                                                selected = selectedPackage == app.packageName,
+                                                onClick = {
+                                                    selectedPackage = app.packageName
+                                                    preferences.edit().putString("selected_chess_app", app.packageName).apply()
+                                                }
+                                            )
+                                        }
                                     }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(app.label, style = MaterialTheme.typography.titleMedium)
-                                        RadioButton(
-                                            selected = selectedPackage == app.packageName,
-                                            onClick = {
-                                                selectedPackage = app.packageName
-                                                preferences.edit().putString("selected_chess_app", app.packageName).apply()
+                                }
+                                Button(
+                                    onClick = {
+                                        val targetPackage = selectedPackage
+                                        if (targetPackage != null) {
+                                            if (!Settings.canDrawOverlays(this@MainActivity)) {
+                                                startActivity(Intent(
+                                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                    Uri.parse("package:" + packageName)
+                                                ))
+                                            } else {
+                                                val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
+                                                if (launchIntent != null) {
+                                                    val appLabel = installedChessApps.firstOrNull { it.packageName == targetPackage }?.label ?: "Chess app"
+                                                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java).apply {
+                                                        action = FloatingBubbleService.ACTION_START_ANALYSIS
+                                                        putExtra(FloatingBubbleService.EXTRA_CHESS_APP_LABEL, appLabel)
+                                                    })
+                                                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    startActivity(launchIntent)
+                                                } else {
+                                                    stockfishStatus.value = "The selected chess app could not be opened."
+                                                }
                                             }
-                                        )
+                                        }
+                                    },
+                                    enabled = installedChessApps.any { it.packageName == selectedPackage },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(startText) }
+                            }
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(permissionTitle, style = MaterialTheme.typography.titleMedium)
+                                Text(permissionText, style = MaterialTheme.typography.bodyMedium)
+                                if (!overlayGranted) {
+                                    Button(
+                                        onClick = {
+                                            startActivity(Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:" + packageName)
+                                            ))
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (filipino) "Buksan ang mga pahintulot" else "Open permission settings")
                                     }
+                                } else {
+                                    Text(
+                                        if (filipino) "Handa na ang floating bubble." else "Floating bubble is ready.",
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
                         }
 
-                        Button(
-                            onClick = {
-                                val targetPackage = selectedPackage
-                                if (targetPackage != null) {
-                                    if (!Settings.canDrawOverlays(this@MainActivity)) {
-                                        val permissionIntent = Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:" + packageName)
-                                        )
-                                        startActivity(permissionIntent)
-                                    } else {
-                                        val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
-                                        if (launchIntent != null) {
-                                            val appLabel = installedChessApps.firstOrNull {
-                                                it.packageName == targetPackage
-                                            }?.label ?: "Chess app"
-                                            startService(
-                                                Intent(this@MainActivity, FloatingBubbleService::class.java).apply {
-                                                    action = FloatingBubbleService.ACTION_START_ANALYSIS
-                                                    putExtra(FloatingBubbleService.EXTRA_CHESS_APP_LABEL, appLabel)
-                                                }
-                                            )
-                                            bubbleRunning.value = true
-                                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            startActivity(launchIntent)
-                                        } else {
-                                            stockfishStatus.value = "The selected chess app could not be opened."
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = installedChessApps.any { it.packageName == selectedPackage },
-                            modifier = Modifier.fillMaxWidth()
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
-                            Text("Start Analyze")
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        Text("Stockfish 19 engine", style = MaterialTheme.typography.titleLarge)
-                        Text("Run a real engine check and analyze the starting chess position.")
-                        Button(
-                            onClick = {
-                                stockfishBusy.value = true
-                                stockfishStatus.value = "Starting Stockfish 19 and analyzing..."
-                                lifecycleScope.launch {
-                                    try {
-                                        val report = Stockfish19Engine(applicationContext).analyze(depth = 12)
-                                        val variation = report.variations.firstOrNull()
-                                        val score = variation?.mateIn?.let { "Mate in " + it }
-                                            ?: variation?.scoreCentipawns?.let {
-                                                "Evaluation: " + String.format(Locale.US, "%.2f", it / 100.0)
-                                            }
-                                            ?: "Evaluation unavailable"
-                                        stockfishStatus.value = if (report.completed) {
-                                            report.engineName +
-                                                "\nBest move: " + report.bestMoveUci +
-                                                "\nDepth: " + report.depth +
-                                                "\n" + score +
-                                                "\nNodes: " + report.nodes
-                                        } else {
-                                            report.diagnostics.joinToString("\n")
-                                        }
-                                    } catch (error: Exception) {
-                                        stockfishStatus.value =
-                                            "Stockfish test failed: " + (error.message ?: error.javaClass.simpleName)
-                                    } finally {
-                                        stockfishBusy.value = false
-                                    }
-                                }
-                            },
-                            enabled = !testingEngine,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (testingEngine) "Analyzing..." else "Test Stockfish 19")
-                        }
-                        Text(engineMessage, style = MaterialTheme.typography.bodyMedium)
-
-                        Spacer(Modifier.height(8.dp))
-                        Text("Floating bubble permission", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            if (overlayGranted) "Permission enabled"
-                            else "Allow GambitPulse to appear over other apps. This is needed for the floating bubble."
-                        )
-                        Button(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:" + packageName)
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Stockfish 19", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (filipino) "Pagsubok ng chess engine sa panimulang posisyon." else "Engine diagnostic test on the starting chess position.",
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
-                                startActivity(intent)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (overlayGranted) "Review overlay permission" else "Allow display over other apps")
+                                Button(
+                                    onClick = {
+                                        stockfishBusy.value = true
+                                        stockfishStatus.value = "Starting Stockfish 19 and analyzing..."
+                                        lifecycleScope.launch {
+                                            try {
+                                                val report = Stockfish19Engine(applicationContext).analyze(depth = 12)
+                                                val variation = report.variations.firstOrNull()
+                                                val score = variation?.mateIn?.let { "Mate in " + it }
+                                                    ?: variation?.scoreCentipawns?.let { "Evaluation: " + String.format(Locale.US, "%.2f", it / 100.0) }
+                                                    ?: "Evaluation unavailable"
+                                                stockfishStatus.value = if (report.completed) {
+                                                    report.engineName + "\nBest move: " + report.bestMoveUci +
+                                                        "\nDepth: " + report.depth + "\n" + score + "\nNodes: " + report.nodes
+                                                } else report.diagnostics.joinToString("\n")
+                                            } catch (error: Exception) {
+                                                stockfishStatus.value = "Stockfish test failed: " + (error.message ?: error.javaClass.simpleName)
+                                            } finally {
+                                                stockfishBusy.value = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !testingEngine,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (testingEngine) "Analyzing..." else "Test Stockfish 19") }
+                                Text(engineMessage, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        Button(
-                            onClick = {
-                                if (Settings.canDrawOverlays(this@MainActivity)) {
-                                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java))
-                                    bubbleRunning.value = true
-                                } else {
-                                    val permissionIntent = Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:" + packageName)
-                                    )
-                                    startActivity(permissionIntent)
-                                }
-                            },
-                            enabled = overlayGranted && !floatingBubbleRunning,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (floatingBubbleRunning) "Floating bubble is running" else "Start floating bubble")
-                        }
-                        Button(
-                            onClick = {
-                                stopService(Intent(this@MainActivity, FloatingBubbleService::class.java))
-                                bubbleRunning.value = false
-                            },
-                            enabled = floatingBubbleRunning,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Stop floating bubble")
-                        }
-                        Text(
-                            "The mode picker is available inside the floating bubble only. Live chess analysis is planned for Phase 5.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Spacer(Modifier.height(8.dp))
                     }
+                }
+            }
+        }
+
+        // First launch: ask once. After the user grants permission and returns, onResume shows the bubble.
+        if (!preferences.getBoolean("overlay_prompted_once", false)) {
+            preferences.edit().putBoolean("overlay_prompted_once", true).apply()
+            window.decorView.post {
+                if (!Settings.canDrawOverlays(this)) {
+                    startActivity(Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + packageName)
+                    ))
                 }
             }
         }
@@ -247,6 +274,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        overlayAllowed.value = Settings.canDrawOverlays(this)
+        val granted = Settings.canDrawOverlays(this)
+        overlayAllowed.value = granted
+        val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        if (granted && preferences.getBoolean("overlay_prompted_once", false) &&
+            !preferences.getBoolean("first_bubble_shown", false)
+        ) {
+            startService(Intent(this, FloatingBubbleService::class.java))
+            preferences.edit().putBoolean("first_bubble_shown", true).apply()
+        }
     }
 }
