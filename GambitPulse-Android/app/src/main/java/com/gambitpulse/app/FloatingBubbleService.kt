@@ -21,10 +21,17 @@ import android.util.TypedValue
 class FloatingBubbleService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var root: LinearLayout
+    private lateinit var compactBubble: TextView
     private lateinit var appLine: TextView
     private lateinit var captureLine: TextView
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
+    private var expanded = true
+    private var dragStartX = 0f
+    private var dragStartY = 0f
+    private var dragOriginX = 0
+    private var dragOriginY = 0
+    private var moved = false
     private var selectedChessAppLabel = "Selected chess app"
     private var filipino = false
     private var selectedMode = "Best Move"
@@ -51,6 +58,7 @@ class FloatingBubbleService : Service() {
         }
         windowManager.addView(root, params)
         attached = true
+        buildCompactBubble()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -92,6 +100,11 @@ class FloatingBubbleService : Service() {
         titleBlock.addView(label("GambitPulse", 15f, "#FFFFFF", true))
         titleBlock.addView(label("AI CHESS ASSISTANT", 8f, "#BBA8E7", true))
         header.addView(titleBlock, LinearLayout.LayoutParams(0, dp(38), 1f))
+        header.addView(label("−", 24f, "#55E7FF", true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Minimize GambitPulse to floating circle"
+            setOnClickListener { collapseToCircle() }
+        }, LinearLayout.LayoutParams(dp(34), dp(38)))
         header.addView(label("×", 25f, "#E6DFFF", true).apply {
             gravity = Gravity.CENTER
             setOnClickListener { stopSelf() }
@@ -171,6 +184,71 @@ class FloatingBubbleService : Service() {
         }, LinearLayout.LayoutParams(-1, dp(34)))
     }
 
+
+    private fun buildCompactBubble() {
+        compactBubble = TextView(this).apply {
+            text = "♞"
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 27f)
+            contentDescription = "Open GambitPulse assistant"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#593B91"), Color.parseColor("#142B49"))
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(2), accentColor())
+            }
+            elevation = dp(20).toFloat()
+            setOnTouchListener(compactTouchListener)
+        }
+    }
+
+    private fun collapseToCircle() {
+        if (!attached || !expanded) return
+        windowManager.removeView(root)
+        params.width = dp(58)
+        params.height = dp(58)
+        windowManager.addView(compactBubble, params)
+        expanded = false
+    }
+
+    private fun expandFromCircle() {
+        if (!attached || expanded) return
+        windowManager.removeView(compactBubble)
+        params.width = dp(if (compactStyle) 248 else 276)
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        windowManager.addView(root, params)
+        expanded = true
+    }
+
+    private val compactTouchListener = View.OnTouchListener { _, event ->
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                dragStartX = event.rawX
+                dragStartY = event.rawY
+                dragOriginX = params.x
+                dragOriginY = params.y
+                moved = false
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - dragStartX
+                val dy = event.rawY - dragStartY
+                if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) moved = true
+                params.x = (dragOriginX + dx).toInt().coerceAtLeast(0)
+                params.y = (dragOriginY + dy).toInt().coerceAtLeast(0)
+                if (attached && !expanded) windowManager.updateViewLayout(compactBubble, params)
+                true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!moved) expandFromCircle()
+                true
+            }
+            else -> true
+        }
+    }
+
     private fun refreshModes() {
         val modes = listOf("Best Move", "Explain", "Practice")
         modeViews.forEachIndexed { index, view ->
@@ -226,7 +304,9 @@ class FloatingBubbleService : Service() {
 
     override fun onDestroy() {
         if (attached) {
-            windowManager.removeView(root)
+            try {
+                if (expanded) windowManager.removeView(root) else windowManager.removeView(compactBubble)
+            } catch (_: Exception) { }
             attached = false
         }
         super.onDestroy()
