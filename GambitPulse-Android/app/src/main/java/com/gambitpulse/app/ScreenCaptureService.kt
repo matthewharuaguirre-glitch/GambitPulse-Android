@@ -6,9 +6,12 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -16,19 +19,21 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 
 /**
- * User-consented MediaProjection input for the live chess-board pipeline.
- *
- * This stage captures frames only. It deliberately does not claim to recognize
- * chess pieces or produce a FEN until a validated board recognizer is connected.
+ * User-consented MediaProjection input connected to the Fenshot image recognizer.
+ * Frames are sampled at a low rate to limit heat and battery use. No move is
+ * injected into the chess app; this service only reads visible pixels.
  */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private var recognizer: FenshotWebRecognizer? = null
+    private var lastFrameAt = 0L
     private var firstFrameReported = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -52,24 +57,50 @@ class ScreenCaptureService : Service() {
 
         startCaptureForeground()
         try {
+            recognizer?.close()
+            recognizer = FenshotWebRecognizer(
+                this,
+                onStatus = { status -> sendOverlayStatus(status) },
+                onPosition = { result ->
+                    when (result) {
+                        is BoardPositionDecoder.Result.Accepted -> sendOverlayStatus(
+                            "Chessboard recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)}"
+                        )
+                        is BoardPositionDecoder.Result.Rejected -> sendOverlayStatus(result.reason)
+                    }
+                }
+            )
+
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-            val reader = ImageReader.newInstance(
-                metrics.widthPixels.coerceAtLeast(1),
-                metrics.heightPixels.coerceAtLeast(1),
-                PixelFormat.RGBA_8888,
-                2
-            )
+            val width = metrics.widthPixels.coerceAtLeast(1)
+            val height = metrics.heightPixels.coerceAtLeast(1)
+            val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             imageReader = reader
             reader.setOnImageAvailableListener({ source ->
                 val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
-                frame.close()
-                if (!firstFrameReported) {
-                    firstFrameReported = true
-                    sendOverlayStatus("Screen capture active • waiting for board recognition")
+                try {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastFrameAt >= FRAME_INTERVAL_MS) {
+                        lastFrameAt = now
+                        val bitmap = frameToBitmap(frame)
+                        try {
+                            recognizer?.scan(bitmap)
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        if (!firstFrameReported) {
+                            firstFrameReported = true
+                            sendOverlayStatus("Screen capture active • loading recognition model")
+                        }
+                    }
+                } catch (error: Exception) {
+                    sendOverlayStatus("Frame processing failed: ${error.message ?: "unknown error"}")
+                } finally {
+                    frame.close()
                 }
             }, Handler(Looper.getMainLooper()))
 
@@ -82,8 +113,8 @@ class ScreenCaptureService : Service() {
 
             virtualDisplay = projection?.createVirtualDisplay(
                 "GambitPulseScreenCapture",
-                metrics.widthPixels.coerceAtLeast(1),
-                metrics.heightPixels.coerceAtLeast(1),
+                width,
+                height,
                 metrics.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 reader.surface,
@@ -91,13 +122,41 @@ class ScreenCaptureService : Service() {
                 Handler(Looper.getMainLooper())
             )
             if (virtualDisplay == null) throw IllegalStateException("Android could not start screen capture.")
-            sendOverlayStatus("Screen capture active • waiting for board recognition")
+            sendOverlayStatus("Screen capture active • loading recognition model")
         } catch (error: Exception) {
             sendOverlayStatus("Screen capture failed: ${error.message ?: "unknown error"}")
             stopCapture()
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    /** Copy the RGBA ImageReader plane before the Image is closed. */
+    private fun frameToBitmap(image: Image): Bitmap {
+        val plane = image.planes.first()
+        val buffer = plane.buffer
+        val width = image.width
+        val height = image.height
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val row = y * rowStride
+            for (x in 0 until width) {
+                val index = row + x * pixelStride
+                val r = buffer.get(index).toInt() and 0xff
+                val g = buffer.get(index + 1).toInt() and 0xff
+                val b = buffer.get(index + 2).toInt() and 0xff
+                val a = buffer.get(index + 3).toInt() and 0xff
+                pixels[y * width + x] = Color.argb(a, r, g, b)
+            }
+        }
+        val full = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        val scale = minOf(1f, MAX_FRAME_DIM.toFloat() / maxOf(width, height).toFloat())
+        if (scale >= 1f) return full
+        val scaled = Bitmap.createScaledBitmap(full, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
+        full.recycle()
+        return scaled
     }
 
     private fun startCaptureForeground() {
@@ -114,8 +173,8 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("GambitPulse is capturing the chessboard")
-            .setContentText("Screen capture is active. Board recognition is not connected yet.")
+            .setContentTitle("GambitPulse is reading the chessboard")
+            .setContentText("Screen capture and board recognition are active.")
             .setOngoing(true)
             .build()
 
@@ -134,6 +193,8 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        recognizer?.close()
+        recognizer = null
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.setOnImageAvailableListener(null, null)
@@ -156,5 +217,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "extra_media_projection_result_code"
         const val EXTRA_RESULT_DATA = "extra_media_projection_result_data"
         private const val NOTIFICATION_ID = 4105
+        private const val FRAME_INTERVAL_MS = 1200L
+        private const val MAX_FRAME_DIM = 1280
     }
 }
