@@ -15,7 +15,7 @@ import android.graphics.Color
 import android.util.TypedValue
 
 /**
- * ChessPulse glass overlay. The displayed evaluation and move are preview values
+ * GambitPulse glass overlay. The displayed evaluation and move are preview values
  * until live screen capture and board recognition are implemented.
  */
 class FloatingBubbleService : Service() {
@@ -82,7 +82,7 @@ class FloatingBubbleService : Service() {
         }
         header.addView(label("♞", 25f, "#C9A8FF", true), LinearLayout.LayoutParams(dp(38), dp(38)))
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBlock.addView(label("ChessPulse", 15f, "#FFFFFF", true))
+        titleBlock.addView(label("GambitPulse", 15f, "#FFFFFF", true))
         titleBlock.addView(label("AI CHESS ASSISTANT", 8f, "#BBA8E7", true))
         header.addView(titleBlock, LinearLayout.LayoutParams(0, dp(38), 1f))
         header.addView(label("×", 25f, "#E6DFFF", true).apply {
