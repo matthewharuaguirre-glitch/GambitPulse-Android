@@ -1,7 +1,20 @@
-plugins { alias(libs.plugins.android.library); alias(libs.plugins.kotlin.android) }
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+}
+
 android {
+    namespace = "com.gambitpulse.core.personality"
+    compileSdk = 35
+    defaultConfig {
+        minSdk = 26
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    } namespace = "com.gambitpulse.core.personality"; compileSdk = 35; defaultConfig { minSdk = 26 } }
-dependencies { testImplementation(libs.junit) }
+    }
+}
+
+dependencies {
+    testImplementation(libs.junit)
+}
