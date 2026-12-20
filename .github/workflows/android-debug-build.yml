@@ -43,7 +43,7 @@ jobs:
             --output "$archive"
           echo "ebb24051aa4a222b4daaf049b882ecf1163d370c128fe02316602643f4d5e426  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$extracted"
-          engine="$(find "$extracted" -type f -name stockfish -print -quit)"
+          engine="$(find "$extracted" -type f -name stockfish-android-arm64-universal -print -quit)"
           if [ -z "$engine" ]; then
             echo "Stockfish executable was not found in the official archive."
             find "$extracted" -maxdepth 4 -type f -print
