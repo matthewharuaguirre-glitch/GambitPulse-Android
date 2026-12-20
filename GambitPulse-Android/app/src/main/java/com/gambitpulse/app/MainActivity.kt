@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         overlayAllowed.value = Settings.canDrawOverlays(this)
 
-        val installedChessApps = supportedChessPackages.mapNotNull { (packageName, fallbackLabel) ->
+        val installedChessApps = supportedChessPackages.mapNotNull { (packageName, _) ->
             try {
                 val info = packageManager.getApplicationInfo(packageName, 0)
                 ChessApp(packageName, packageManager.getApplicationLabel(info).toString())
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
                         Button(
                             onClick = {
                                 selectedPackage?.let { packageName ->
-                                    packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
+                                    packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent -> startActivity(launchIntent) }
                                 }
                             },
                             enabled = installedChessApps.any { it.packageName == selectedPackage },
