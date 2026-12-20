@@ -160,10 +160,10 @@ internal class FenshotWebRecognizer(
 <body><script type="module">
 let recognizer = null;
 let busy = false;
-const MODEL = "https://cdn.jsdelivr.net/npm/@scoriiu/fenshot@0.1.8/model/chess-tiles-v2.onnx";
+const MODEL = "https://cdn.jsdelivr.net/npm/@scoriiu/fenshot@0.1.6/model/chess-tiles-v2.onnx";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/";
 try {
-  const fenshot = await import("https://esm.sh/@scoriiu/fenshot@0.1.8?bundle&deps=onnxruntime-web@1.26.0");
+  const fenshot = await import("https://esm.sh/@scoriiu/fenshot@0.1.6?bundle&deps=onnxruntime-web@1.26.0");
   recognizer = fenshot.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Model load timed out")), 45000);
@@ -171,11 +171,13 @@ try {
       try {
         const warm = await fetch(MODEL, { method: "HEAD" });
         if (warm.ok) { clearTimeout(timer); resolve(); }
+        else if (warm.status === 404) { clearTimeout(timer); reject(new Error("Fenshot model file returned HTTP 404")); }
         else setTimeout(poll, 700);
       } catch (_) { setTimeout(poll, 700); }
     };
     poll();
   });
+  // warmUp starts the ONNX session load; the first scan awaits that same session.
   recognizer.warmUp();
   GambitBridge.onReady();
 } catch (e) {
