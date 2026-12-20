@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                             },
                             { page = it }, { showTheme = true }
                         )
-                        "Analysis" -> AnalysisPage(accent, arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1).coerceAtLeast(0) }, { move = (move + 1).coerceAtMost(4) }, { move = if (move == 4) 0 else move + 1 })
+                        "Analysis" -> AnalysisPage(accent, arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1).coerceAtLeast(0) }, { move = (move + 1).coerceAtMost(4) })
                         "Settings" -> SettingsPage(
                             theme, { showTheme = true }, depth, { depth = it; prefs.edit().putFloat("engine_depth", it).apply() },
                             arrows, { arrows = it; prefs.edit().putBoolean("show_arrows", it).apply() },
@@ -186,7 +186,15 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
 }
 
 @Composable
-private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit, play: () -> Unit) {
+private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit) {
+    var playing by remember { mutableStateOf(false) }
+    var speed by remember { mutableIntStateOf(1) }
+    LaunchedEffect(playing, speed) {
+        while (playing) {
+            kotlinx.coroutines.delay(1200L / speed)
+            next()
+        }
+    }
     val moves = listOf("Nf3", "d4", "Bb5", "O-O", "Re1")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text("‹", color = Violet, fontSize = 30.sp, modifier = Modifier.clickable { back() }); Text("Analysis", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp)); Text("♛", color = Color(0xFFFFD36B), fontSize = 25.sp) }
@@ -213,12 +221,12 @@ private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean
         }
         Glass(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                Text("⏮", color = Muted, fontSize = 22.sp, modifier = Modifier.clickable { prev() })
-                Text("◀", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { prev() })
-                Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9D68FF), Color(0xFF5838B8)))).clickable { play() }, contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 20.sp) }
-                Text("▶", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { next() })
-                Text("⏭", color = Muted, fontSize = 22.sp, modifier = Modifier.clickable { next() })
-                Text("1x", color = Cyan, fontSize = 12.sp)
+                Text("⏮", color = Muted, fontSize = 22.sp, modifier = Modifier.clickable { playing = false; prev() })
+                Text("◀", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { playing = false; prev() })
+                Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9D68FF), Color(0xFF5838B8)))).clickable { playing = !playing }, contentAlignment = Alignment.Center) { Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 20.sp) }
+                Text("▶", color = Muted, fontSize = 18.sp, modifier = Modifier.clickable { playing = false; next() })
+                Text("⏭", color = Muted, fontSize = 22.sp, modifier = Modifier.clickable { playing = false; next() })
+                Text("${speed}x", color = Cyan, fontSize = 12.sp, modifier = Modifier.clickable { speed = if (speed == 1) 2 else if (speed == 2) 3 else 1 })
             }
         }
         Text("Sample analysis preview • Live board connection is not active yet.", color = Color(0xFF827A9A), fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
