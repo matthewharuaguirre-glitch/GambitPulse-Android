@@ -198,11 +198,17 @@ private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean
                 Text("TOP LINE", color = Cyan, fontSize = 10.sp)
             }
         }
-        Board(arrows, boardStyle, pieceStyle)
+        Board(arrows, boardStyle, pieceStyle, move)
         if (explainMoves) Glass(Modifier.fillMaxWidth()) {
             Column(Modifier.clickable { toggle() }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("☼", color = Color(0xFFFFD36B), fontSize = 22.sp); Text("Explanation", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp)); Text(if (expanded) "⌃" else "⌄", color = Muted) }
-                if (expanded) Text("Nf3 is the best move, controlling the center and preparing to castle.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                if (expanded) Text(listOf(
+                    "Nf3 controls the center and prepares to castle.",
+                    "d4 claims central space and opens lines for the bishops.",
+                    "Bb5 develops with tempo and adds pressure to the knight.",
+                    "Castling secures the king and connects the rooks.",
+                    "Re1 supports the central e-file and prepares further development."
+                )[move], color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
         Glass(Modifier.fillMaxWidth()) {
@@ -220,7 +226,7 @@ private fun AnalysisPage(accent: Color, arrows: Boolean, showEvaluation: Boolean
 }
 
 @Composable
-private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String) {
+private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String, moveIndex: Int) {
     val board = listOf(
         listOf("♜","♞","♝","♛","♚","♝","♞","♜"), List(8){"♟"}, List(8){""}, List(8){""},
         List(8){""}, List(8){""}, List(8){"♙"}, listOf("♖","♘","♗","♕","♔","♗","♘","♖")
@@ -237,8 +243,15 @@ private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String) {
             } }
         }
         if (showArrow) Canvas(Modifier.fillMaxSize()) {
-            val a = androidx.compose.ui.geometry.Offset(size.width*.8125f, size.height*.9375f)
-            val b = androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.6875f)
+            val points = when (moveIndex) {
+                1 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.4375f, size.height*.8125f), androidx.compose.ui.geometry.Offset(size.width*.4375f, size.height*.5625f))
+                2 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.1875f, size.height*.4375f))
+                3 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.5625f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.8125f, size.height*.9375f))
+                4 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.5625f, size.height*.9375f))
+                else -> Pair(androidx.compose.ui.geometry.Offset(size.width*.8125f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.6875f))
+            }
+            val a = points.first
+            val b = points.second
             drawLine(Cyan, a, b, 7f)
             val angle = kotlin.math.atan2(b.y-a.y, b.x-a.x)
             val p = Path().apply {
