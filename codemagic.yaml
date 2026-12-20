@@ -15,16 +15,11 @@ workflows:
           mkdir -p /tmp/gambitpulse
           unzip -o GambitPulse-Android-Phone-Build.zip -d /tmp/gambitpulse
 
-          PROJECT_DIR=$(find /tmp/gambitpulse -name gradlew -type f -print -quit | xargs dirname)
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: Gradle wrapper not found in ZIP."
-            exit 1
-          fi
-
+          PROJECT_DIR=/tmp/gambitpulse/GambitPulse-Android
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug
+
+          gradle --version
+          gradle assembleDebug
 
     artifacts:
       - "**/build/outputs/**/*.apk"
