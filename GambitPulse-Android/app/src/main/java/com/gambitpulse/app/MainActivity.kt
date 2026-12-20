@@ -114,9 +114,6 @@ class MainActivity : ComponentActivity() {
                     val overlayGranted by overlayAllowed
                     val testingEngine by stockfishBusy
                     val engineMessage by stockfishStatus
-                    var positionFen by remember { mutableStateOf(Stockfish19Engine.START_FEN) }
-                    var positionAnalysisBusy by remember { mutableStateOf(false) }
-                    var positionAnalysisStatus by remember { mutableStateOf("Enter a FEN position to analyze it with Stockfish 19.") }
                     val title = if (filipino) "GambitPulse" else "GambitPulse"
                     val chooseText = if (filipino) "Pumili ng chess app" else "Choose your chess app"
                     val startText = if (filipino) "Simulan ang Pagsusuri" else "Start Analyze"
@@ -181,11 +178,11 @@ class MainActivity : ComponentActivity() {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
-                            shape = RoundedCornerShape(24.dp)
+                                .border(1.dp, Color(0x99B18CFF), RoundedCornerShape(26.dp)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF21163D)),
+                            shape = RoundedCornerShape(26.dp)
                         ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF28184A), Color(0xFF151D37), Color(0xFF101A2B)))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(if (filipino) "Hitsura at tema" else "Appearance & themes", style = MaterialTheme.typography.titleLarge)
                                 Text(if (filipino) "Pumili ng kulay para sa app at floating bubble." else "Choose a visual theme for the app and floating bubble.", style = MaterialTheme.typography.bodyMedium)
                                 val themeNames = listOf("Neon Green", "Neon Purple", "Cyber Blue", "Crimson Red", "Gold", "Clean Light", "Custom")
@@ -316,7 +313,7 @@ class MainActivity : ComponentActivity() {
                             colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
                             shape = RoundedCornerShape(24.dp)
                         ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF28184A), Color(0xFF151D37), Color(0xFF101A2B)))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(permissionTitle, style = MaterialTheme.typography.titleMedium)
                                 Text(permissionText, style = MaterialTheme.typography.bodyMedium)
                                 if (!overlayGranted) {
@@ -332,77 +329,6 @@ class MainActivity : ComponentActivity() {
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color(0x665F4A91), RoundedCornerShape(24.dp)),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xE61A1530)),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(if (filipino) "Suriin ang posisyon" else "Analyze a chess position", style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    if (filipino) "Ilagay ang FEN ng posisyon para suriin ito ng Stockfish." else "Paste a FEN position to get a real Stockfish analysis. This is a manual position input, not live board detection.",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                OutlinedTextField(
-                                    value = positionFen,
-                                    onValueChange = { positionFen = it },
-                                    label = { Text("FEN position") },
-                                    minLines = 2,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Button(
-                                    onClick = {
-                                        val fields = positionFen.trim().split(Regex("\\s+"))
-                                        val boardRanks = fields.firstOrNull()?.split("/")
-                                        val validBoard = boardRanks?.size == 8 && boardRanks.all { rank ->
-                                            var squares = 0
-                                            rank.forEach { ch ->
-                                                if (ch in '1'..'8') squares += ch.digitToInt()
-                                                else if (ch in "pnbrqkPNBRQK") squares++
-                                                else squares = -100
-                                            }
-                                            squares == 8
-                                        }
-                                        val validSide = fields.getOrNull(1) in listOf("w", "b")
-                                        val validRights = fields.getOrNull(2)?.let { it == "-" || it.all { ch -> ch in "KQkq" } } == true
-                                        if (fields.size != 6 || !validBoard || !validSide || !validRights) {
-                                            positionAnalysisStatus = "Invalid FEN. Check the board rows, side to move, castling rights, and all six fields."
-                                        } else {
-                                            positionAnalysisBusy = true
-                                            positionAnalysisStatus = "Stockfish 19 is analyzing this position..."
-                                            lifecycleScope.launch {
-                                                try {
-                                                    val report = Stockfish19Engine(applicationContext).analyze(positionFen.trim(), depth = 14)
-                                                    val line = report.variations.firstOrNull()
-                                                    val evaluation = line?.mateIn?.let { "Mate in $it" }
-                                                        ?: line?.scoreCentipawns?.let { "Evaluation: " + String.format(Locale.US, "%.2f", it / 100.0) }
-                                                        ?: "Evaluation unavailable"
-                                                    positionAnalysisStatus = if (report.completed) {
-                                                        "Best Move: " + report.bestMoveUci +
-                                                            "\\n" + evaluation +
-                                                            "\\nDepth: " + report.depth +
-                                                            "\\nNodes: " + report.nodes +
-                                                            "\\nLine: " + (line?.uciMoves?.joinToString(" ") ?: "Not available")
-                                                    } else report.diagnostics.joinToString("\\n")
-                                                } catch (error: Exception) {
-                                                    positionAnalysisStatus = "Analysis failed: " + (error.message ?: error.javaClass.simpleName)
-                                                } finally {
-                                                    positionAnalysisBusy = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    enabled = !positionAnalysisBusy,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(if (positionAnalysisBusy) "Analyzing position..." else "Analyze with Stockfish")
-                                }
-                                Text(positionAnalysisStatus, style = MaterialTheme.typography.bodySmall)
                             }
                         }
 
