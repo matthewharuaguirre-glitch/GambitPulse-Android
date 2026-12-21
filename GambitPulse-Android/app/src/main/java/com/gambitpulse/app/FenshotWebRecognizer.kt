@@ -249,8 +249,9 @@ window.gambitScan = async (base64) => {
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     const blob = new Blob([bytes], { type: "image/jpeg" });
-    const result = await withTimeout(recognizer.recognize(blob), "Fenshot inference", 60000);
+    const result = await withTimeout(recognizer.recognize(blob), "Fenshot inference", 10000);
     if (!result) {
+      GambitBridge.onStatus("No chessboard detected in this frame • retrying");
       GambitBridge.onResult(JSON.stringify({ found: false }));
     } else {
       const resolved = fenshotModule.resolveOrientation(result.placement);
@@ -290,7 +291,14 @@ async function initializeRecognizer() {
         throw new Error("Fenshot module did not export createRecognizer");
       }
       recognizer = fenshotModule.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
-      recognizer.warmUp();
+      GambitBridge.onStatus("Loading ONNX model and warming up recognizer…");
+      // Do not advertise readiness until the model/runtime is actually warmed up.
+      await withTimeout(
+        Promise.resolve(recognizer.warmUp()),
+        "Fenshot model warm-up",
+        45000
+      );
+      GambitBridge.onStatus("Recognizer ready • board scan starting");
       GambitBridge.onReady();
       return;
     } catch (error) {
