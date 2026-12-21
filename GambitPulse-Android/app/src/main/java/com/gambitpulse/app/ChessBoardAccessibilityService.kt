@@ -41,6 +41,13 @@ class ChessBoardAccessibilityService : AccessibilityService() {
 
         val reconstructed = AccessibleChessPosition.reconstruct(visibleText)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val sideToMove = detectSideToMove(visibleText)
+        val sideEdit = prefs.edit()
+            .putString(KEY_PACKAGE, target)
+            .putLong(KEY_SIDE_CAPTURED_AT, System.currentTimeMillis())
+        if (sideToMove == null) sideEdit.remove(KEY_SIDE_TO_MOVE)
+        else sideEdit.putString(KEY_SIDE_TO_MOVE, sideToMove)
+        sideEdit.apply()
         if (reconstructed == null) {
             prefs.edit()
                 .remove(KEY_FEN)
@@ -72,6 +79,23 @@ class ChessBoardAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Only accept explicit turn indicators exposed by the chess app.
+     * Never infer whose turn it is from piece placement alone.
+     */
+    private fun detectSideToMove(text: List<String>): String? {
+        val content = text.joinToString(" ").lowercase()
+            .replace(Regex("[’]"), "'")
+            .replace(Regex("\\s+"), " ")
+        val white = Regex("\\b(?:white\\s+to\\s+move|white'?s?\\s+turn|white\\s+plays)\\b")
+        val black = Regex("\\b(?:black\\s+to\\s+move|black'?s?\\s+turn|black\\s+plays)\\b")
+        return when {
+            white.containsMatchIn(content) && !black.containsMatchIn(content) -> "w"
+            black.containsMatchIn(content) && !white.containsMatchIn(content) -> "b"
+            else -> null
+        }
+    }
+
     private fun targetPackage(): String =
         getSharedPreferences(PREFS, MODE_PRIVATE).getString("selected_chess_app", "") ?: ""
 
@@ -90,5 +114,7 @@ class ChessBoardAccessibilityService : AccessibilityService() {
         const val KEY_PACKAGE = "accessibility_chess_package"
         const val KEY_CAPTURED_AT = "accessibility_chess_captured_at"
         const val KEY_STATUS = "accessibility_chess_status"
+        const val KEY_SIDE_TO_MOVE = "accessibility_side_to_move"
+        const val KEY_SIDE_CAPTURED_AT = "accessibility_side_captured_at"
     }
 }
