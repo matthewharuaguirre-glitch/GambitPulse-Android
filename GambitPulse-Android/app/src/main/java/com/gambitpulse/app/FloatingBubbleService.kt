@@ -217,6 +217,7 @@ class FloatingBubbleService : Service() {
         }
         root.addView(analysisControls)
         refreshAnalysisControls()
+        refreshEnemyReplyVisibility()
 
         root.addView(label("No chess position has been recognized yet.", 11f, "#D5C9EF", false).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
