@@ -16,8 +16,7 @@ import android.graphics.Color
 import android.util.TypedValue
 
 /**
- * ChessPulse glass overlay. The displayed evaluation and move are preview values
- * until live screen capture and board recognition are implemented.
+ * ChessPulse floating assistant overlay for live screen-capture analysis.
  */
 class FloatingBubbleService : Service() {
     private lateinit var windowManager: WindowManager
@@ -217,7 +216,6 @@ class FloatingBubbleService : Service() {
         }
         root.addView(analysisControls)
         refreshAnalysisControls()
-        refreshEnemyReplyVisibility()
         refreshEnemyReplyVisibility()
 
         root.addView(label("No chess position has been recognized yet.", 11f, "#D5C9EF", false).apply {
