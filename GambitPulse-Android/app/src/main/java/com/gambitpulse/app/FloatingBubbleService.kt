@@ -218,6 +218,7 @@ class FloatingBubbleService : Service() {
         root.addView(analysisControls)
         refreshAnalysisControls()
         refreshEnemyReplyVisibility()
+        refreshEnemyReplyVisibility()
 
         root.addView(label("No chess position has been recognized yet.", 11f, "#D5C9EF", false).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -350,6 +351,13 @@ class FloatingBubbleService : Service() {
         params.x = if (params.x + viewWidth / 2 < screenWidth / 2) left else right
         params.y = params.y.coerceIn(dp(8), (screenHeight - viewHeight - dp(8)).coerceAtLeast(dp(8)))
         if (attached) windowManager.updateViewLayout(view, params)
+    }
+
+    private fun refreshEnemyReplyVisibility() {
+        if (!::enemyMoveText.isInitialized) return
+        val enabled = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            .getBoolean("show_enemy_best_move", false)
+        enemyMoveText.visibility = if (enabled) View.VISIBLE else View.GONE
     }
 
     private fun refreshAnalysisControls() {
