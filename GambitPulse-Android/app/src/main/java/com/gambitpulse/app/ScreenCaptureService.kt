@@ -224,9 +224,18 @@ class ScreenCaptureService : Service() {
                 in 9..12 -> 4_000L
                 else -> 5_000L
             }
-            sendOverlayStatus("Stockfish 19 • verified FEN • depth $depth • MultiPV 3 • searching…")
+            sendOverlayStatus("ENGINE_START • Stockfish 19 • verified FEN accepted")
+            sendOverlayStatus("UCI_POSITION • FEN sent • depth $depth • MultiPV 3")
+            sendOverlayStatus("UCI_SEARCH_START • searching (time limit ${timeLimitMs}ms)")
             val report = engine.analyze(fen = fen, depth = depth, maxTimeMs = timeLimitMs, multiPv = 3)
             if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
+            sendOverlayStatus(
+                if (report.bestMoveUci.isNullOrBlank()) {
+                    "UCI_NO_BESTMOVE • search returned without a legal move"
+                } else {
+                    "UCI_BESTMOVE • ${report.bestMoveUci} • depth ${report.depth} • ${report.nodes} nodes • ${report.nodesPerSecond} nps"
+                }
+            )
             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
             val mode = prefs.getString("assistant_mode", "Crazy") ?: "Crazy"
             val selection = PersonalityMoveSelector.select(fen, report.variations, report.bestMoveUci, mode)
