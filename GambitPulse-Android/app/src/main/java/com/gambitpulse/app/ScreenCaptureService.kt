@@ -17,6 +17,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
@@ -34,6 +35,8 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var recognizer: FenshotWebRecognizer? = null
     private var lastFrameAt = 0L
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -80,6 +83,11 @@ class ScreenCaptureService : Service() {
             val height = metrics.heightPixels.coerceAtLeast(1)
             val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             imageReader = reader
+            // Never convert or classify full-screen frames on Android's UI thread.
+            // This keeps overlay dragging and touch dispatch responsive while scanning.
+            captureThread?.quitSafely()
+            captureThread = HandlerThread("GambitPulseFrameWorker").also { it.start() }
+            captureHandler = Handler(captureThread!!.looper)
             reader.setOnImageAvailableListener({ source ->
                 val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
@@ -98,7 +106,7 @@ class ScreenCaptureService : Service() {
                 } finally {
                     frame.close()
                 }
-            }, Handler(Looper.getMainLooper()))
+            }, captureHandler)
 
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
@@ -195,6 +203,9 @@ class ScreenCaptureService : Service() {
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+        captureHandler = null
+        captureThread?.quitSafely()
+        captureThread = null
         val activeProjection = projection
         projection = null
         activeProjection?.stop()
