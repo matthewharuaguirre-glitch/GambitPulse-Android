@@ -286,7 +286,10 @@ ${candidates.ifBlank { "No candidate lines returned." }}"
     private fun stopCapture() {
         recognizer?.close()
         recognizer = null
-        analysisJob?.cancel()\n        analysisJob = null\n        inFlightKey = null\n        analysisScope.cancel()
+        analysisJob?.cancel()
+        analysisJob = null
+        inFlightKey = null
+        analysisScope.cancel()
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.setOnImageAvailableListener(null, null)
