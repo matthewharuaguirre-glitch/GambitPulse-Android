@@ -55,6 +55,8 @@ class ScreenCaptureService : Service() {
     private var candidateBoardFrames = 0
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
+    @Volatile private var overlayHidePending = false
+    @Volatile private var cleanFrameReadyAt = 0L
     private var arrowOverlay: BestMoveArrowOverlay? = null
     @Volatile private var lastBestMove: String? = null
     @Volatile private var lastEnemyReply: String? = null
@@ -215,12 +217,31 @@ class ScreenCaptureService : Service() {
                                 )
                             }
                             val geometry = watchedBoardGeometry
-                            // Initial discovery and rejected reads are retried.
-                            // Accepted boards use the stable watcher to filter unchanged frames.
+                            // Hide first, then recognize only a later frame after the overlay settles.
                             val retryRequested = forceBoardRescan
-                            if (geometry == null || retryRequested || shouldRecognizeBoardChange(bitmap, geometry)) {
-                                forceBoardRescan = false
-                                recognizer?.scan(bitmap)
+                            val recognitionDue = geometry == null || retryRequested ||
+                                shouldRecognizeBoardChange(bitmap, geometry)
+                            if (overlayHidePending) {
+                                if (now >= cleanFrameReadyAt) {
+                                    overlayHidePending = false
+                                    forceBoardRescan = false
+                                    recognizer?.scan(bitmap)
+                                    restoreOverlayAfterCapture()
+                                }
+                            } else if (recognitionDue) {
+                                overlayHidePending = true
+                                cleanFrameReadyAt = now + OVERLAY_SETTLE_MS
+                                sendOverlayStatus("CAPTURE_OVERLAY_HIDE • waiting for a fresh frame without the assistant overlay")
+                                startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
+                                    action = FloatingBubbleService.ACTION_HIDE_FOR_CAPTURE
+                                })
+                                captureHandler?.postDelayed({
+                                    if (overlayHidePending) {
+                                        overlayHidePending = false
+                                        restoreOverlayAfterCapture()
+                                        sendOverlayStatus("CAPTURE_OVERLAY_TIMEOUT • overlay restored; waiting for another frame")
+                                    }
+                                }, OVERLAY_RESTORE_TIMEOUT_MS)
                             }
                         } finally {
                             bitmap.recycle()
@@ -486,7 +507,17 @@ class ScreenCaptureService : Service() {
         })
     }
 
+    private fun restoreOverlayAfterCapture() {
+        val active = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            .getBoolean("analysis_session_active", false)
+        if (active) startService(Intent(this, FloatingBubbleService::class.java).apply {
+            action = FloatingBubbleService.ACTION_RESTORE_AFTER_CAPTURE
+        })
+    }
+
     private fun stopCapture() {
+        overlayHidePending = false
+        restoreOverlayAfterCapture()
         recognizer?.close()
         recognizer = null
         frameDiagnosticsSent = false
@@ -527,6 +558,8 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "extra_media_projection_result_data"
         private const val NOTIFICATION_ID = 4105
         private const val FRAME_INTERVAL_MS = 1200L
+        private const val OVERLAY_SETTLE_MS = 350L
+        private const val OVERLAY_RESTORE_TIMEOUT_MS = 3_000L
         private const val MAX_FRAME_DIM = 1280
         private const val BOARD_CHANGE_THRESHOLD = 9f
         private const val BOARD_STABILITY_THRESHOLD = 5f
