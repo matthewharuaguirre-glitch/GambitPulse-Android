@@ -44,8 +44,11 @@ class ScreenCaptureService : Service() {
     private var lastFrameAt = 0L
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
-    private val analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var lastAnalyzedPlacement: String? = null
+    @Volatile private var analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var analysisJob: kotlinx.coroutines.Job? = null
+    @Volatile private var lastAnalyzedKey: String? = null
+    @Volatile private var inFlightKey: String? = null
+    private val engine by lazy { Stockfish19Engine(applicationContext) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -79,9 +82,14 @@ class ScreenCaptureService : Service() {
                             sendOverlayStatus(
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
                             )
-                            if (lastAnalyzedPlacement != result.piecePlacementFen) {
-                                lastAnalyzedPlacement = result.piecePlacementFen
-                                analyzeRecognizedPosition(result)
+                            val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                            val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
+                            val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
+                            val key = "${result.piecePlacementFen} ${side} - - 0 1|d$depth"
+                            if (key != lastAnalyzedKey && key != inFlightKey) {
+                                analysisJob?.cancel()
+                                inFlightKey = key
+                                analysisJob = analyzeRecognizedPosition(result, side, depth, key)
                             }
                         }
                         is BoardPositionDecoder.Result.Rejected -> sendOverlayStatus(result.reason)
@@ -151,70 +159,59 @@ class ScreenCaptureService : Service() {
 
 
     /**
-     * Analyze the recognized pieces with both possible side-to-move values.
-     * A screenshot alone cannot reliably reveal turn or castling history, so
-     * the bubble labels these as conditional candidates and disables castling.
+     * The screenshot recognizer supplies piece placement only. Side-to-move is
+     * selected explicitly in the bubble because pixels alone cannot establish it.
+     * Castling/en-passant are conservatively disabled until move history is known.
      */
-    private fun analyzeRecognizedPosition(position: BoardPositionDecoder.Result.Accepted) {
-        analysisScope.launch {
-            val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-            val depth = preferences.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
-            val timeLimitMs = if (depth >= 9) 5_000L else null
-            val engine = Stockfish19Engine(applicationContext)
-
-            suspend fun analyzeSide(side: String): Pair<AnalysisReport?, String?> {
-                return try {
-                    val report = engine.analyze(
-                        fen = "${position.piecePlacementFen} ${side} - - 0 1",
-                        depth = depth,
-                        maxTimeMs = timeLimitMs
-                    )
-                    report to null
-                } catch (error: Exception) {
-                    null to (error.message ?: error.javaClass.simpleName)
-                }
+    private fun analyzeRecognizedPosition(
+        position: BoardPositionDecoder.Result.Accepted,
+        side: String,
+        depth: Int,
+        cacheKey: String
+    ) = analysisScope.launch {
+        try {
+            val timeLimitMs = when (depth) {
+                in 1..4 -> 1_000L
+                in 5..8 -> 2_500L
+                in 9..12 -> 4_000L
+                else -> 5_000L
             }
-
-            try {
-                sendOverlayStatus("Stockfish 19 • depth $depth • analyzing both possible turns…")
-                val (white, whiteError) = analyzeSide("w")
-                val (black, blackError) = analyzeSide("b")
-
-                fun move(report: AnalysisReport?, error: String?): String = when {
-                    report?.completed == true && !report.bestMoveUci.isNullOrBlank() -> report.bestMoveUci!!
-                    error != null -> "error"
-                    else -> "no legal move"
-                }
-                fun score(report: AnalysisReport?): String {
-                    val line = report?.variations?.firstOrNull()
-                    return line?.mateIn?.let { "M" + it }
-                        ?: line?.scoreCentipawns?.let { String.format(java.util.Locale.US, "%.2f", it / 100.0) }
-                        ?: "n/a"
-                }
-                fun detail(report: AnalysisReport?, error: String?): String =
-                    error ?: if (report?.completed == true) {
-                        "depth ${report.depth}, ${report.nodes} nodes"
-                    } else {
-                        report?.diagnostics?.firstOrNull() ?: "No legal move returned"
-                    }
-
-                val whiteWorks = white?.completed == true && !white.bestMoveUci.isNullOrBlank()
-                val blackWorks = black?.completed == true && !black.bestMoveUci.isNullOrBlank()
-                val success = whiteWorks || blackWorks
-                val resultText = "White to move: ${move(white, whiteError)}\nBlack to move: ${move(black, blackError)}"
-                val detailText = "Stockfish 19 • depth $depth\nWhite eval ${score(white)} • Black eval ${score(black)}\nWhite: ${detail(white, whiteError)}\nBlack: ${detail(black, blackError)}\nTurn and castling history cannot be inferred reliably from a screenshot."
-                startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
-                    action = FloatingBubbleService.ACTION_ENGINE_RESULT
-                    putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, resultText)
-                    putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, detailText)
-                    putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, success)
-                })
-                if (!success) {
-                    sendOverlayStatus("Stockfish did not return a legal move. Check the recognized board and engine diagnostics in the bubble.")
-                }
-            } catch (error: Exception) {
-                sendOverlayStatus("Stockfish analysis failed: ${error.message ?: error.javaClass.simpleName}")
+            val fen = "${position.piecePlacementFen} ${side} - - 0 1"
+            sendOverlayStatus("Stockfish 19 • depth $depth • MultiPV 3 • searching…")
+            val report = engine.analyze(fen = fen, depth = depth, maxTimeMs = timeLimitMs, multiPv = 3)
+            if (!isActive()) return@launch
+            val best = report.bestMoveUci
+            val success = report.completed && !best.isNullOrBlank()
+            val candidates = report.variations.take(3).joinToString("\\n") { pv ->
+                val score = pv.mateIn?.let { "M$it" }
+                    ?: pv.scoreCentipawns?.let { String.format(java.util.Locale.US, "%+.2f", it / 100.0) }
+                    ?: "—"
+                "${pv.rank}. ${pv.uciMoves.firstOrNull() ?: "—"}  ($score)"
             }
+            val reply = report.variations.firstOrNull()?.uciMoves?.getOrNull(1)
+            val showEnemy = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                .getBoolean("show_enemy_best_move", false)
+            val moveText = buildString {
+                append(if (side == "w") "White" else "Black")
+                append(" best move: ")
+                append(best ?: "Unavailable")
+                if (showEnemy && reply != null) append("\\nOpponent reply: ").append(reply)
+            }
+            val detailText = "Stockfish 19 • ${report.engineName} • depth ${report.depth} • ${report.nodes} nodes\\nTop candidates:\\n${candidates.ifBlank { "No candidate lines returned." }}"
+            if (success) lastAnalyzedKey = cacheKey
+            startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
+                action = FloatingBubbleService.ACTION_ENGINE_RESULT
+                putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, moveText)
+                putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, detailText)
+                putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, success)
+            })
+            if (!success) sendOverlayStatus("Stockfish 19 returned no bestmove. Recognition will retry this position.")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            sendOverlayStatus("Stockfish analysis failed; recognition will retry: ${error.message ?: error.javaClass.simpleName}")
+        } finally {
+            if (inFlightKey == cacheKey) inFlightKey = null
         }
     }
 
@@ -282,7 +279,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         recognizer?.close()
         recognizer = null
-        analysisScope.cancel()
+        analysisJob?.cancel()\n        analysisJob = null\n        inFlightKey = null\n        engine.close()\n        analysisScope.cancel()
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.setOnImageAvailableListener(null, null)
