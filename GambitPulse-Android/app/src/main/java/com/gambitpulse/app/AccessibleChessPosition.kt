@@ -1,6 +1,6 @@
 package com.gambitpulse.app
 
-import com.github.cvb941.kchesslib.Board
+import com.github.bhlangonijr.chesslib.Board
 
 /**
  * Reconstructs a complete standard-chess FEN only from an accessible, numbered
@@ -44,7 +44,6 @@ internal object AccessibleChessPosition {
 
         return try {
             val board = Board()
-            board.setEnableEvents(false)
             for (move in moves) {
                 if (!board.doMove(move)) return null
             }
@@ -61,7 +60,6 @@ internal object AccessibleChessPosition {
         if (uci.isNullOrBlank() || !Regex("^[a-h][1-8][a-h][1-8][qrbn]?$").matches(uci)) return false
         return try {
             val board = Board()
-            board.setEnableEvents(false)
             board.loadFromFen(fen)
             board.legalMoves().any { it.toString().equals(uci, ignoreCase = true) }
         } catch (_: Exception) {
