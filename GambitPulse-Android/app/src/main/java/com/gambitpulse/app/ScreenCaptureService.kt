@@ -47,6 +47,8 @@ class ScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var arrowOverlay: BestMoveArrowOverlay? = null
+    @Volatile private var lastBestMove: String? = null
+    @Volatile private var lastEnemyReply: String? = null
     @Volatile private var analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var analysisJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastAnalyzedKey: String? = null
@@ -89,28 +91,35 @@ class ScreenCaptureService : Service() {
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
                             )
                             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                            val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
+                            val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
+                            val key = "${result.piecePlacementFen} ${side} - - 0 1|d$depth"
                             val showArrows = prefs.getBoolean("show_arrows", true)
                             if (result.boardGeometry != null) {
                                 if (arrowOverlay == null && showArrows) {
                                     arrowOverlay = BestMoveArrowOverlay(this@ScreenCaptureService, getSystemService(WINDOW_SERVICE) as WindowManager)
                                 }
+                                val cached = key == lastAnalyzedKey
                                 arrowOverlay?.update(
-                                    result.boardGeometry, null, null, modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
+                                    result.boardGeometry,
+                                    if (cached) lastBestMove else null,
+                                    if (cached && prefs.getBoolean("show_enemy_best_move", false)) lastEnemyReply else null,
+                                    modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
                                     showArrows, prefs.getBoolean("custom_colors", false)
                                 )
                             } else {
                                 arrowOverlay?.clear()
                             }
-                            val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
-                            val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
-                            val key = "${result.piecePlacementFen} ${side} - - 0 1|d$depth"
                             if (key != lastAnalyzedKey && key != inFlightKey) {
+                                lastBestMove = null
+                                lastEnemyReply = null
                                 analysisJob?.cancel()
                                 inFlightKey = key
                                 analysisJob = analyzeRecognizedPosition(result, side, depth, key)
                             }
+                            }
                         }
-                        is BoardPositionDecoder.Result.Rejected -> sendOverlayStatus(result.reason)
+                        is BoardPositionDecoder.Result.Rejected -> { arrowOverlay?.clear(); sendOverlayStatus(result.reason) }
                     }
                 }
             )
@@ -215,10 +224,13 @@ class ScreenCaptureService : Service() {
             val detailText = "Stockfish 19 • ${report.engineName} • depth ${report.depth} • ${report.nodes} nodes\nTop candidates:\n${candidates.ifBlank { "No candidate lines returned." }}"
             if (success) {
                 lastAnalyzedKey = cacheKey
+                lastBestMove = best
+                lastEnemyReply = reply
                 val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
                 withContext(Dispatchers.Main) {
                     arrowOverlay?.update(
-                        position.boardGeometry, best, reply,
+                        position.boardGeometry, best,
+                        if (prefs.getBoolean("show_enemy_best_move", false)) reply else null,
                         modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
                         prefs.getBoolean("show_arrows", true),
                         prefs.getBoolean("custom_colors", false)
