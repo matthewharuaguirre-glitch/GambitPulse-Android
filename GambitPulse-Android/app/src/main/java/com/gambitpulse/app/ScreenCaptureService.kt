@@ -185,8 +185,7 @@ class ScreenCaptureService : Service() {
             if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
             val best = report.bestMoveUci
             val success = report.completed && !best.isNullOrBlank()
-            val candidates = report.variations.take(3).joinToString("
-") { pv ->
+            val candidates = report.variations.take(3).joinToString("\n") { pv ->
                 val score = pv.mateIn?.let { "M$it" }
                     ?: pv.scoreCentipawns?.let { String.format(java.util.Locale.US, "%+.2f", it / 100.0) }
                     ?: "—"
@@ -197,12 +196,8 @@ class ScreenCaptureService : Service() {
                 append(if (side == "w") "White" else "Black")
                 append(" best move: ")
                 append(best ?: "Unavailable")
-                if (showEnemy && reply != null) append("
-Opponent reply: ").append(reply)
             }
-            val detailText = "Stockfish 19 • ${report.engineName} • depth ${report.depth} • ${report.nodes} nodes
-Top candidates:
-${candidates.ifBlank { "No candidate lines returned." }}"
+            val detailText = "Stockfish 19 • ${report.engineName} • depth ${report.depth} • ${report.nodes} nodes\nTop candidates:\n${candidates.ifBlank { "No candidate lines returned." }}"
             if (success) lastAnalyzedKey = cacheKey
             startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
                 action = FloatingBubbleService.ACTION_ENGINE_RESULT
