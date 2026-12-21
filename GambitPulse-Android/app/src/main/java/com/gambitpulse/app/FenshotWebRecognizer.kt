@@ -215,6 +215,7 @@ internal class FenshotWebRecognizer(
 let recognizer = null;
 let fenshotModule = null;
 let busy = false;
+let modelReady = false;
 const MODEL = "https://cdn.jsdelivr.net/npm/@scoriiu/fenshot@0.1.6/model/chess-tiles-v2.onnx";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/";
 
@@ -249,7 +250,14 @@ window.gambitScan = async (base64) => {
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     const blob = new Blob([bytes], { type: "image/jpeg" });
-    const result = await withTimeout(recognizer.recognize(blob), "Fenshot inference", 10000);
+    // The first recognize() call loads ONNX Runtime and the model session.
+    // Allow a longer cold-start window; later frames use a shorter inference timeout.
+    const result = await withTimeout(
+      recognizer.recognize(blob),
+      modelReady ? "Fenshot inference" : "Fenshot first model load and inference",
+      modelReady ? 12000 : 60000
+    );
+    modelReady = true;
     if (!result) {
       GambitBridge.onStatus("No chessboard detected in this frame • retrying");
       GambitBridge.onResult(JSON.stringify({ found: false }));
@@ -291,14 +299,11 @@ async function initializeRecognizer() {
         throw new Error("Fenshot module did not export createRecognizer");
       }
       recognizer = fenshotModule.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
-      GambitBridge.onStatus("Loading ONNX model and warming up recognizer…");
-      // Do not advertise readiness until the model/runtime is actually warmed up.
-      await withTimeout(
-        Promise.resolve(recognizer.warmUp()),
-        "Fenshot model warm-up",
-        45000
-      );
-      GambitBridge.onStatus("Recognizer ready • board scan starting");
+      // Fenshot warmUp() returns void and starts loading in the background.
+      // Awaiting it does not await model readiness. The first recognize() call
+      // performs the real ONNX Runtime/session load, so report that honestly.
+      recognizer.warmUp();
+      GambitBridge.onStatus("Recognizer module ready • ONNX model loads during first board scan");
       GambitBridge.onReady();
       return;
     } catch (error) {
