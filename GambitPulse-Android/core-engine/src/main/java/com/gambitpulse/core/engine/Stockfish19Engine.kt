@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 class Stockfish19Engine(context: Context) {
     private val appContext = context.applicationContext
 
-    suspend fun analyze(fen: String = START_FEN, depth: Int = 12): AnalysisReport =
+    suspend fun analyze(fen: String = START_FEN, depth: Int = 12, maxTimeMs: Long? = null): AnalysisReport =
         withContext(Dispatchers.IO) {
             val safeDepth = Math.min(MAX_ANALYSIS_DEPTH, Math.max(MIN_ANALYSIS_DEPTH, Math.round(depth.toFloat())))
 
@@ -55,7 +55,8 @@ class Stockfish19Engine(context: Context) {
                 readUntil(reader, 8_000) { it.trim() == "readyok" }
 
                 writer.write("position fen " + fen + "\n")
-                writer.write("go depth " + safeDepth + "\n")
+                val safeTimeMs = maxTimeMs?.coerceIn(1_000L, 5_000L)
+                writer.write(if (safeTimeMs == null) "go depth " + safeDepth + "\n" else "go depth " + safeDepth + " movetime " + safeTimeMs + "\n")
                 writer.flush()
                 val output = readUntil(reader, 45_000) { it.startsWith("bestmove ") }
 
