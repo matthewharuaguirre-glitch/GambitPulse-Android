@@ -56,6 +56,9 @@ class ScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     @Volatile private var overlayHidePending = false
+    // Only perform one clean-overlay capture while board geometry is unknown.
+    // Rejected frames retry with the bubble visible instead of making it flicker.
+    @Volatile private var hasCompletedInitialCleanCapture = false
     @Volatile private var cleanFrameReadyAt = 0L
     private var arrowOverlay: BestMoveArrowOverlay? = null
     @Volatile private var lastBestMove: String? = null
@@ -86,6 +89,8 @@ class ScreenCaptureService : Service() {
         }
 
         analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        overlayHidePending = false
+        hasCompletedInitialCleanCapture = false
         lastAnalyzedKey = null
         inFlightKey = null
         startCaptureForeground()
@@ -119,12 +124,17 @@ class ScreenCaptureService : Service() {
                                 System.currentTimeMillis() - accessAt < 30_000L
                             val fenMatchesScreenshot = accessFen?.substringBefore(' ') == result.piecePlacementFen
                             val sideAt = prefs.getLong(ChessBoardAccessibilityService.KEY_SIDE_CAPTURED_AT, 0L)
-                            val side = prefs.getString(ChessBoardAccessibilityService.KEY_SIDE_TO_MOVE, null)
-                            val sideFresh = sameApp && side in setOf("w", "b") &&
+                            val detectedSide = prefs.getString(ChessBoardAccessibilityService.KEY_SIDE_TO_MOVE, null)
+                            val sideFresh = sameApp && detectedSide in setOf("w", "b") &&
                                 System.currentTimeMillis() - sideAt < 8_000L
+                            // Use the bubble's explicit White/Black selector when the app
+                            // does not expose its turn indicator to Android accessibility.
+                            val selectedSide = prefs.getString("analysis_side_to_move", "w")
+                                ?.takeIf { it in setOf("w", "b") }
+                            val side = if (sideFresh) detectedSide else selectedSide
                             val fen: String? = when {
                                 accessFresh && fenMatchesScreenshot -> accessFen
-                                sideFresh -> "${result.piecePlacementFen} ${side} - - 0 1"
+                                side != null -> "${result.piecePlacementFen} ${side} - - 0 1"
                                 else -> null
                             }
                             if (fen == null) {
@@ -224,24 +234,33 @@ class ScreenCaptureService : Service() {
                             if (overlayHidePending) {
                                 if (now >= cleanFrameReadyAt) {
                                     overlayHidePending = false
+                                    hasCompletedInitialCleanCapture = true
                                     forceBoardRescan = false
                                     recognizer?.scan(bitmap)
                                     restoreOverlayAfterCapture()
                                 }
                             } else if (recognitionDue) {
-                                overlayHidePending = true
-                                cleanFrameReadyAt = now + OVERLAY_SETTLE_MS
-                                sendOverlayStatus("CAPTURE_OVERLAY_HIDE • waiting for a fresh frame without the assistant overlay")
-                                startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
-                                    action = FloatingBubbleService.ACTION_HIDE_FOR_CAPTURE
-                                })
-                                captureHandler?.postDelayed({
-                                    if (overlayHidePending) {
-                                        overlayHidePending = false
-                                        restoreOverlayAfterCapture()
-                                        sendOverlayStatus("CAPTURE_OVERLAY_TIMEOUT • overlay restored; waiting for another frame")
-                                    }
-                                }, OVERLAY_RESTORE_TIMEOUT_MS)
+                                // Keep the bubble visible during retries after the first clean frame.
+                                // Hide it again only for a detected move once board geometry is known.
+                                if (!hasCompletedInitialCleanCapture || geometry != null) {
+                                    overlayHidePending = true
+                                    cleanFrameReadyAt = now + OVERLAY_SETTLE_MS
+                                    sendOverlayStatus("CAPTURE_OVERLAY_HIDE • waiting for a fresh frame without the assistant overlay")
+                                    startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
+                                        action = FloatingBubbleService.ACTION_HIDE_FOR_CAPTURE
+                                    })
+                                    captureHandler?.postDelayed({
+                                        if (overlayHidePending) {
+                                            overlayHidePending = false
+                                            hasCompletedInitialCleanCapture = true
+                                            restoreOverlayAfterCapture()
+                                            sendOverlayStatus("CAPTURE_OVERLAY_TIMEOUT • overlay restored; retrying with bubble visible")
+                                        }
+                                    }, OVERLAY_RESTORE_TIMEOUT_MS)
+                                } else {
+                                    forceBoardRescan = false
+                                    recognizer?.scan(bitmap)
+                                }
                             }
                         } finally {
                             bitmap.recycle()
@@ -517,6 +536,7 @@ class ScreenCaptureService : Service() {
 
     private fun stopCapture() {
         overlayHidePending = false
+        hasCompletedInitialCleanCapture = false
         restoreOverlayAfterCapture()
         recognizer?.close()
         recognizer = null
