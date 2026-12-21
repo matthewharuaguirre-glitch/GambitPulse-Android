@@ -51,6 +51,7 @@ class ScreenCaptureService : Service() {
     @Volatile private var analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var analysisJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastAnalyzedKey: String? = null
+    @Volatile private var lastRecognizedPlacement: String? = null
     @Volatile private var inFlightKey: String? = null
     private val engine by lazy { Stockfish19Engine(applicationContext) }
 
@@ -75,6 +76,7 @@ class ScreenCaptureService : Service() {
 
         analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         lastAnalyzedKey = null
+        lastRecognizedPlacement = null
         inFlightKey = null
         startCaptureForeground()
         sendOverlayStatus("Starting screen capture and chess recognition…")
@@ -90,7 +92,16 @@ class ScreenCaptureService : Service() {
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
                             )
                             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-                            val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
+                            // Use the selected side for the first board, then alternate after
+                            // each distinct reliable board position (one completed ply).
+                            val previousPlacement = lastRecognizedPlacement
+                            var side = prefs.getString("analysis_side_to_move", "w") ?: "w"
+                            if (previousPlacement != null && previousPlacement != result.piecePlacementFen) {
+                                side = if (side == "w") "b" else "w"
+                                prefs.edit().putString("analysis_side_to_move", side).apply()
+                                sendOverlayStatus("Board changed • turn advanced to " + if (side == "w") "White" else "Black")
+                            }
+                            lastRecognizedPlacement = result.piecePlacementFen
                             val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
                             val key = "${result.piecePlacementFen} ${side} - - 0 1|d$depth"
                             val showArrows = prefs.getBoolean("show_arrows", true)
