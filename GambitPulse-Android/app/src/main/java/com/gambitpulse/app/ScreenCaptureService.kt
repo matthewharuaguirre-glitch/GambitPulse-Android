@@ -24,6 +24,7 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import com.gambitpulse.core.engine.Stockfish19Engine
+import com.gambitpulse.core.domain.AnalysisReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -168,7 +169,7 @@ class ScreenCaptureService : Service() {
                     depth = 8,
                     maxTimeMs = 3_000L
                 )
-                fun move(report: com.gambitpulse.core.engine.AnalysisReport): String {
+                fun move(report: AnalysisReport): String {
                     val best = report.bestMoveUci
                     return if (report.completed && !best.isNullOrBlank()) best else "unavailable"
                 }
