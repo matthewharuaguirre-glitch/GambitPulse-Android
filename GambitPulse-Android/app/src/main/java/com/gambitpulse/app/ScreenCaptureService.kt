@@ -101,7 +101,7 @@ class ScreenCaptureService : Service() {
             // Never convert or classify full-screen frames on Android's UI thread.
             // This keeps overlay dragging and touch dispatch responsive while scanning.
             captureThread?.quitSafely()
-            captureThread = HandlerThread("GambitPulseFrameWorker").also { it.start() }
+            captureThread = HandlerThread("ChessPulseFrameWorker").also { it.start() }
             captureHandler = Handler(captureThread!!.looper)
             reader.setOnImageAvailableListener({ source ->
                 val frame = source.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -131,7 +131,7 @@ class ScreenCaptureService : Service() {
             }, Handler(Looper.getMainLooper()))
 
             virtualDisplay = projection?.createVirtualDisplay(
-                "GambitPulseScreenCapture",
+                "ChessPulseScreenCapture",
                 width,
                 height,
                 metrics.densityDpi,
@@ -251,7 +251,7 @@ class ScreenCaptureService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(channelId, "GambitPulse screen capture", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(channelId, "ChessPulse screen capture", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -260,7 +260,7 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("GambitPulse is reading the chessboard")
+            .setContentTitle("ChessPulse is reading the chessboard")
             .setContentText("Screen capture and board recognition are active.")
             .setOngoing(true)
             .build()
