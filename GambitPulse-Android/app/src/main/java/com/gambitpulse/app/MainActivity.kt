@@ -120,7 +120,8 @@ class MainActivity : ComponentActivity() {
                                 else if (!Settings.canDrawOverlays(this@MainActivity)) askOverlay = true
                                 else requestScreenCapture(selectedApp!!)
                             },
-                            { page = it }, { showTheme = true }
+                            { page = it }, { showTheme = true },
+                            { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         )
                         "Analysis" -> AnalysisPage(accent, depth.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH), arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, selectedMode, customColors, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1 + 5) % 5 }, { move = (move + 1) % 5 })
                         "Settings" -> SettingsPage(
@@ -231,7 +232,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, busy: Boolean, selectApp: (String) -> Unit, start: () -> Unit, navigate: (String) -> Unit, customize: () -> Unit) {
+private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, busy: Boolean, selectApp: (String) -> Unit, start: () -> Unit, navigate: (String) -> Unit, customize: () -> Unit, openAccessibilitySettings: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFF9B65FF), Color(0xFF3C226C)))), contentAlignment = Alignment.Center) { Text("♞", fontSize = 30.sp, color = Color.White) }
@@ -251,7 +252,8 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
             }
         }
         Text("YOUR WORKSPACE", color = Color(0xFF9D91C0), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-        MenuRow("♜", "Chess Engines", "Stockfish 19 • Chess.com / Lichess") { navigate("Chess Engines") }
+        MenuRow("♜", "Chess Engines", "Stockfish 19 • Chess app support") { navigate("Chess Engines") }
+        MenuRow("▣", "Board Reading Access", "Enable ChessPulse move and piece reading", openAccessibilitySettings)
         MenuRow("✦", "Themes & Style", "Customize colors, board and effects", customize)
         MenuRow("⚙", "Settings", "Analysis, appearance and floating bubble") { navigate("Settings") }
         MenuRow("ⓘ", "About", "ChessPulse • Version 2.4.0") { navigate("About") }
