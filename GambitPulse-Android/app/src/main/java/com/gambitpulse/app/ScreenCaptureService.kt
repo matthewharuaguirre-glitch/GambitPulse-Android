@@ -90,43 +90,51 @@ class ScreenCaptureService : Service() {
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
                             )
                             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-                            // A screenshot-only board has no trustworthy move history.
-                            // Never guess the side-to-move by toggling on visual changes.
-                            // Until a complete legal move list is reconstructed, use the
-                            // user's explicit turn selection from the floating assistant.
-                            val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
+                            // Stockfish is allowed to run only when Accessibility has
+                            // reconstructed a complete legal FEN from the app's move history.
                             val accessPackage = prefs.getString(ChessBoardAccessibilityService.KEY_PACKAGE, null)
-                            val accessTokens = prefs.getString(ChessBoardAccessibilityService.KEY_TOKENS, null)
+                            val accessFen = prefs.getString(ChessBoardAccessibilityService.KEY_FEN, null)
                             val accessAt = prefs.getLong(ChessBoardAccessibilityService.KEY_CAPTURED_AT, 0L)
                             val accessFresh = accessPackage == prefs.getString("selected_chess_app", null) &&
-                                accessTokens != null && System.currentTimeMillis() - accessAt < 5_000L
-                            if (!accessFresh) {
-                                sendOverlayStatus("Board recognized • move history not yet available • confirm the turn in the bubble")
-                            }
-                            val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
-                            val key = "${result.piecePlacementFen} ${side} - - 0 1|d$depth"
-                            val showArrows = prefs.getBoolean("show_arrows", true)
-                            if (result.boardGeometry != null) {
-                                if (arrowOverlay == null && showArrows) {
-                                    arrowOverlay = BestMoveArrowOverlay(this@ScreenCaptureService, getSystemService(WINDOW_SERVICE) as WindowManager)
-                                }
-                                val cached = key == lastAnalyzedKey
-                                arrowOverlay?.update(
-                                    result.boardGeometry,
-                                    if (cached) lastBestMove else null,
-                                    if (cached && prefs.getBoolean("show_enemy_best_move", false)) lastEnemyReply else null,
-                                    modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
-                                    showArrows, prefs.getBoolean("custom_colors", false)
+                                accessFen != null && System.currentTimeMillis() - accessAt < 5_000L
+                            val fenMatchesScreenshot = accessFen?.substringBefore(' ') == result.piecePlacementFen
+                            if (!accessFresh || !fenMatchesScreenshot) {
+                                arrowOverlay?.clear()
+                                sendOverlayStatus(
+                                    if (!accessFresh) {
+                                        "Board detected, but no complete accessible move history is available. Stockfish paused to avoid incorrect moves."
+                                    } else {
+                                        "Move history and screenshot do not match yet. Waiting for a stable, verified board."
+                                    }
                                 )
                             } else {
-                                arrowOverlay?.clear()
-                            }
-                            if (key != lastAnalyzedKey && key != inFlightKey) {
-                                lastBestMove = null
-                                lastEnemyReply = null
-                                analysisJob?.cancel()
-                                inFlightKey = key
-                                analysisJob = analyzeRecognizedPosition(result, side, depth, key)
+                                val fen = accessFen!!
+                                val side = fen.split(' ').getOrNull(1) ?: "?"
+                                val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
+                                val key = "${fen}|d${depth}"
+                                val showArrows = prefs.getBoolean("show_arrows", true)
+                                if (result.boardGeometry != null) {
+                                    if (arrowOverlay == null && showArrows) {
+                                        arrowOverlay = BestMoveArrowOverlay(this@ScreenCaptureService, getSystemService(WINDOW_SERVICE) as WindowManager)
+                                    }
+                                    val cached = key == lastAnalyzedKey
+                                    arrowOverlay?.update(
+                                        result.boardGeometry,
+                                        if (cached) lastBestMove else null,
+                                        if (cached && prefs.getBoolean("show_enemy_best_move", false)) lastEnemyReply else null,
+                                        modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
+                                        showArrows, prefs.getBoolean("custom_colors", false)
+                                    )
+                                } else {
+                                    arrowOverlay?.clear()
+                                }
+                                if (key != lastAnalyzedKey && key != inFlightKey) {
+                                    lastBestMove = null
+                                    lastEnemyReply = null
+                                    analysisJob?.cancel()
+                                    inFlightKey = key
+                                    analysisJob = analyzeRecognizedPosition(result, fen, depth, key)
+                                }
                             }
                         }
                         is BoardPositionDecoder.Result.Rejected -> { arrowOverlay?.clear(); sendOverlayStatus(result.reason) }
@@ -196,16 +204,16 @@ class ScreenCaptureService : Service() {
 
 
     /**
-     * The screenshot recognizer supplies piece placement only. Side-to-move is
-     * selected explicitly in the bubble because pixels alone cannot establish it.
-     * Castling/en-passant are conservatively disabled until move history is known.
+     * Analyze only a complete FEN reconstructed from the app's accessible move list
+     * and cross-checked against the screenshot's piece placement.
      */
     private fun analyzeRecognizedPosition(
         position: BoardPositionDecoder.Result.Accepted,
-        side: String,
+        fen: String,
         depth: Int,
         cacheKey: String
     ) = analysisScope.launch {
+        val side = fen.split(' ').getOrNull(1) ?: return@launch
         try {
             val timeLimitMs = when (depth) {
                 in 1..4 -> 1_000L
@@ -213,14 +221,15 @@ class ScreenCaptureService : Service() {
                 in 9..12 -> 4_000L
                 else -> 5_000L
             }
-            val fen = "${position.piecePlacementFen} ${side} - - 0 1"
-            sendOverlayStatus("Stockfish 19 • depth $depth • MultiPV 3 • searching…")
+            sendOverlayStatus("Stockfish 19 • verified FEN • depth $depth • MultiPV 3 • searching…")
             val report = engine.analyze(fen = fen, depth = depth, maxTimeMs = timeLimitMs, multiPv = 3)
             if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
             val mode = prefs.getString("assistant_mode", "Crazy") ?: "Crazy"
             val selection = PersonalityMoveSelector.select(fen, report.variations, report.bestMoveUci, mode)
-            val best = selection.move.takeUnless { it == "Unavailable" }
+            val selectedMove = selection.move.takeUnless { it == "Unavailable" }
+            val best = selectedMove?.takeIf { AccessibleChessPosition.isLegalUci(fen, it) }
+                ?: report.bestMoveUci?.takeIf { AccessibleChessPosition.isLegalUci(fen, it) }
             val success = report.completed && !best.isNullOrBlank()
             val candidates = report.variations.take(3).joinToString("\n") { pv ->
                 val score = pv.mateIn?.let { "M$it" }
