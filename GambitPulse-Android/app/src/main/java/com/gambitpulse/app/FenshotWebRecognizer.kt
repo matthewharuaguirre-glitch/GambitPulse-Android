@@ -60,7 +60,7 @@ internal class FenshotWebRecognizer(
                 try {
                     val result = JSONObject(json)
                     if (!result.optBoolean("found", false)) {
-                        onStatus("Recognition active • no chessboard found yet")
+                        onPosition(BoardPositionDecoder.Result.Rejected("Recognition active • no chessboard found yet"))
                         return@post
                     }
                     val placement = result.getString("placement")
@@ -100,7 +100,10 @@ internal class FenshotWebRecognizer(
         fun onFailure(message: String) {
             main.post {
                 scanInFlight = false
-                if (!closed) onStatus("Recognition error: ${message.take(140)}")
+                if (!closed) {
+                    onPosition(BoardPositionDecoder.Result.Rejected("Recognition error: " + message.take(120)))
+                    onStatus("Recognition error: " + message.take(140))
+                }
             }
         }
     }
