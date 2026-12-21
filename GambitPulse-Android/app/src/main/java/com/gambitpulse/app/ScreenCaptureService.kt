@@ -193,8 +193,6 @@ class ScreenCaptureService : Service() {
                 "${pv.rank}. ${pv.uciMoves.firstOrNull() ?: "—"}  ($score)"
             }
             val reply = report.variations.firstOrNull()?.uciMoves?.getOrNull(1)
-            val showEnemy = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-                .getBoolean("show_enemy_best_move", false)
             val moveText = buildString {
                 append(if (side == "w") "White" else "Black")
                 append(" best move: ")
@@ -211,6 +209,7 @@ ${candidates.ifBlank { "No candidate lines returned." }}"
                 putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, moveText)
                 putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, detailText)
                 putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, success)
+                putExtra(FloatingBubbleService.EXTRA_ENEMY_REPLY, reply.orEmpty())
             })
             if (!success) sendOverlayStatus("Stockfish 19 returned no bestmove. Recognition will retry this position.")
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
