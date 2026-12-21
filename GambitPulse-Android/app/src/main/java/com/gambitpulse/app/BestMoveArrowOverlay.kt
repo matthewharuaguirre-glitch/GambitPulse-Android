@@ -11,7 +11,6 @@ import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import kotlin.math.hypot
 import kotlin.math.min
 
 /** Lightweight non-touchable overlay driven by normalized Fenshot board corners. */
