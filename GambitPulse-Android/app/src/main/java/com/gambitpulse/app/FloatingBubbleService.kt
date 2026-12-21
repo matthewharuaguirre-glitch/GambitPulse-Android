@@ -26,7 +26,9 @@ class FloatingBubbleService : Service() {
     private lateinit var appLine: TextView
     private lateinit var captureLine: TextView
     private lateinit var bestMoveLine: TextView
-    private lateinit var analysisDetailLine: TextView\n    private lateinit var sideToMoveLine: TextView\n    private lateinit var enemyReplyLine: TextView
+    private lateinit var analysisDetailLine: TextView
+    private lateinit var sideToMoveLine: TextView
+    private lateinit var enemyReplyLine: TextView
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
     private var expanded = true
@@ -172,6 +174,36 @@ class FloatingBubbleService : Service() {
         root.addView(best)
         analysisDetailLine = label(if (filipino) "Wala pang engine analysis." else "No engine analysis yet.", 9f, "#BDB6D2", false).apply { setPadding(dp(2), dp(3), dp(2), dp(5)) }
         root.addView(analysisDetailLine)
+
+        sideToMoveLine = label("", 10f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = rounded("#30244C", 9)
+            setOnClickListener {
+                val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                val next = if ((prefs.getString("analysis_side_to_move", "w") ?: "w") == "w") "b" else "w"
+                prefs.edit().putString("analysis_side_to_move", next).apply()
+                refreshAnalysisControls()
+            }
+        }
+        enemyReplyLine = label("", 10f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = rounded("#30244C", 9)
+            setOnClickListener {
+                val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                prefs.edit().putBoolean("show_enemy_best_move", !prefs.getBoolean("show_enemy_best_move", false)).apply()
+                refreshAnalysisControls()
+            }
+        }
+        val analysisControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sideToMoveLine, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(5) })
+            addView(enemyReplyLine, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(5) })
+        }
+        root.addView(analysisControls)
+        refreshAnalysisControls()
 
         root.addView(label("No chess position has been recognized yet.", 11f, "#D5C9EF", false).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
