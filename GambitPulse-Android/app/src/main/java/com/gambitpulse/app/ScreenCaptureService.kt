@@ -43,6 +43,12 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var recognizer: FenshotWebRecognizer? = null
     private var lastFrameAt = 0L
+    // Once Fenshot finds the board, compare only its pixels. This avoids
+    // rerunning the ONNX model for unchanged frames or unrelated UI/clock updates.
+    @Volatile private var watchedBoardGeometry: BoardPositionDecoder.BoardGeometry? = null
+    private var stableBoardSignature: IntArray? = null
+    private var candidateBoardSignature: IntArray? = null
+    private var candidateBoardFrames = 0
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var arrowOverlay: BestMoveArrowOverlay? = null
@@ -86,6 +92,12 @@ class ScreenCaptureService : Service() {
                 onPosition = { result ->
                     when (result) {
                         is BoardPositionDecoder.Result.Accepted -> {
+                            result.boardGeometry?.let {
+                                watchedBoardGeometry = it
+                                stableBoardSignature = null
+                                candidateBoardSignature = null
+                                candidateBoardFrames = 0
+                            }
                             sendOverlayStatus(
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • verifying move history…"
                             )
@@ -183,7 +195,12 @@ class ScreenCaptureService : Service() {
                         lastFrameAt = now
                         val bitmap = frameToBitmap(frame)
                         try {
-                            recognizer?.scan(bitmap)
+                            val geometry = watchedBoardGeometry
+                            // Always perform the initial discovery scan. After board
+                            // geometry is known, only rescan after a stable board change.
+                            if (geometry == null || shouldRecognizeBoardChange(bitmap, geometry)) {
+                                recognizer?.scan(bitmap)
+                            }
                         } finally {
                             bitmap.recycle()
                         }
@@ -304,6 +321,75 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    /**
+     * Samples a 12x12 luminance signature from the detected board area.
+     * A changed signature must repeat on two consecutive frames before a
+     * costly Fenshot/ONNX recognition is requested. Clocks and surrounding UI
+     * are outside this crop, so they do not trigger board recognition.
+     */
+    private fun shouldRecognizeBoardChange(
+        bitmap: Bitmap,
+        geometry: BoardPositionDecoder.BoardGeometry
+    ): Boolean {
+        val left = (geometry.left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+        val top = (geometry.top * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+        val right = (geometry.right * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
+        val bottom = (geometry.bottom * bitmap.height).toInt().coerceIn(top + 1, bitmap.height)
+        val signature = IntArray(144)
+        var index = 0
+        for (gy in 0 until 12) {
+            val y = (top + ((gy + 0.5f) / 12f * (bottom - top))).toInt()
+                .coerceIn(top, bottom - 1)
+            for (gx in 0 until 12) {
+                val x = (left + ((gx + 0.5f) / 12f * (right - left))).toInt()
+                    .coerceIn(left, right - 1)
+                val pixel = bitmap.getPixel(x, y)
+                val red = Color.red(pixel)
+                val green = Color.green(pixel)
+                val blue = Color.blue(pixel)
+                signature[index++] = (red * 30 + green * 59 + blue * 11) / 100
+            }
+        }
+
+        val baseline = stableBoardSignature
+        if (baseline == null) {
+            stableBoardSignature = signature
+            candidateBoardSignature = null
+            candidateBoardFrames = 0
+            return false
+        }
+        var totalDifference = 0L
+        for (i in signature.indices) {
+            totalDifference += kotlin.math.abs(signature[i] - baseline[i])
+        }
+        val meanDifference = totalDifference.toFloat() / signature.size
+        if (meanDifference < BOARD_CHANGE_THRESHOLD) {
+            candidateBoardSignature = null
+            candidateBoardFrames = 0
+            return false
+        }
+
+        val candidate = candidateBoardSignature
+        val candidateDifference = candidate?.let { previous ->
+            var total = 0L
+            for (i in signature.indices) total += kotlin.math.abs(signature[i] - previous[i])
+            total.toFloat() / signature.size
+        } ?: Float.MAX_VALUE
+        if (candidate != null && candidateDifference < BOARD_STABILITY_THRESHOLD) {
+            candidateBoardFrames++
+        } else {
+            candidateBoardSignature = signature
+            candidateBoardFrames = 1
+        }
+        if (candidateBoardFrames < REQUIRED_STABLE_CHANGED_FRAMES) return false
+
+        stableBoardSignature = signature
+        candidateBoardSignature = null
+        candidateBoardFrames = 0
+        sendOverlayStatus("Board change detected • recognizing updated position…")
+        return true
+    }
+
     /** Copy the RGBA ImageReader plane before the Image is closed. */
     private fun frameToBitmap(image: Image): Bitmap {
         val plane = image.planes.first()
@@ -415,5 +501,8 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 4105
         private const val FRAME_INTERVAL_MS = 1200L
         private const val MAX_FRAME_DIM = 1280
+        private const val BOARD_CHANGE_THRESHOLD = 9f
+        private const val BOARD_STABILITY_THRESHOLD = 5f
+        private const val REQUIRED_STABLE_CHANGED_FRAMES = 2
     }
 }
