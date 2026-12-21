@@ -117,7 +117,6 @@ class ScreenCaptureService : Service() {
                                 inFlightKey = key
                                 analysisJob = analyzeRecognizedPosition(result, side, depth, key)
                             }
-                            }
                         }
                         is BoardPositionDecoder.Result.Rejected -> { arrowOverlay?.clear(); sendOverlayStatus(result.reason) }
                     }
