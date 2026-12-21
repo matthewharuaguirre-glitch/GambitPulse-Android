@@ -5,6 +5,7 @@ import com.gambitpulse.core.domain.AnalysisReport
 import com.gambitpulse.core.domain.PrincipalVariation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -54,10 +55,14 @@ class Stockfish19Engine(context: Context) {
                 val lines = try {
                     readUntil(output, 45_000) { it.startsWith("bestmove ") }
                 } catch (cancelled: CancellationException) {
-                    try {
-                        send(input, "stop")
-                        readUntil(output, 3_000) { it.startsWith("bestmove ") }
-                    } catch (_: Exception) { resetProcess() }
+                    withContext(NonCancellable) {
+                        try {
+                            send(input, "stop")
+                            readUntil(output, 3_000) { it.startsWith("bestmove ") }
+                        } catch (_: Exception) {
+                            resetProcess()
+                        }
+                    }
                     throw cancelled
                 } finally {
                     activeSearch = false
