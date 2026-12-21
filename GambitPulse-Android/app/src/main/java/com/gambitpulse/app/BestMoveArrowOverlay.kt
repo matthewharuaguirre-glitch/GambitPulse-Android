@@ -28,7 +28,8 @@ internal class BestMoveArrowOverlay(
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         windowManager.addView(view, params)
@@ -70,6 +71,14 @@ internal class BestMoveArrowOverlay(
     }
 
     private class ArrowView(context: Context) : View(context) {
+        init {
+            // Match MediaProjection's full-display coordinate space, including
+            // the status/navigation-bar regions captured in the source frame.
+            @Suppress("DEPRECATION")
+            systemUiVisibility = SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or SYSTEM_UI_FLAG_LAYOUT_STABLE
+        }
+
         var geometry: BoardPositionDecoder.BoardGeometry? = null
         var bestMove: String? = null
         var enemyReply: String? = null
@@ -86,10 +95,15 @@ internal class BestMoveArrowOverlay(
             super.onDraw(canvas)
             if (!arrowsVisible) return
             val board = geometry ?: return
-            val left = board.left * width
-            val top = board.top * height
-            val right = board.right * width
-            val bottom = board.bottom * height
+            // Fenshot corners are normalized against the captured full-screen
+            // frame. The overlay is laid out edge-to-edge so the same normalized
+            // coordinates map to the same physical screen locations.
+            val screenLocation = IntArray(2)
+            getLocationOnScreen(screenLocation)
+            val left = board.left * width - screenLocation[0]
+            val top = board.top * height - screenLocation[1]
+            val right = board.right * width - screenLocation[0]
+            val bottom = board.bottom * height - screenLocation[1]
             val squareW = (right - left) / 8f
             val squareH = (bottom - top) / 8f
             if (squareW <= 0f || squareH <= 0f) return
