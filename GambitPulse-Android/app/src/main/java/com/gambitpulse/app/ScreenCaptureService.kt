@@ -43,6 +43,10 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var recognizer: FenshotWebRecognizer? = null
     private var lastFrameAt = 0L
+    private var frameDiagnosticsSent = false
+    // A rejected read must be retried even if the board pixels stop changing.
+    // Otherwise the watcher can update its baseline and never ask Fenshot again.
+    @Volatile private var forceBoardRescan = false
     // Once Fenshot finds the board, compare only its pixels. This avoids
     // rerunning the ONNX model for unchanged frames or unrelated UI/clock updates.
     @Volatile private var watchedBoardGeometry: BoardPositionDecoder.BoardGeometry? = null
@@ -168,7 +172,11 @@ class ScreenCaptureService : Service() {
                                 }
                             }
                         }
-                        is BoardPositionDecoder.Result.Rejected -> { arrowOverlay?.clear(); sendOverlayStatus(result.reason) }
+                        is BoardPositionDecoder.Result.Rejected -> {
+                            arrowOverlay?.clear()
+                            forceBoardRescan = true
+                            sendOverlayStatus("RECOGNITION_RETRY_ARMED • " + result.reason.take(145))
+                        }
                     }
                 }
             )
@@ -195,10 +203,23 @@ class ScreenCaptureService : Service() {
                         lastFrameAt = now
                         val bitmap = frameToBitmap(frame)
                         try {
+                            if (!frameDiagnosticsSent) {
+                                frameDiagnosticsSent = true
+                                val plane = frame.planes.first()
+                                sendOverlayStatus(
+                                    "CAPTURE_FRAME • " + frame.width + "x" + frame.height +
+                                        " • format=" + frame.format +
+                                        " • rowStride=" + plane.rowStride +
+                                        " • pixelStride=" + plane.pixelStride +
+                                        " • bitmap=" + bitmap.width + "x" + bitmap.height
+                                )
+                            }
                             val geometry = watchedBoardGeometry
-                            // Always perform the initial discovery scan. After board
-                            // geometry is known, only rescan after a stable board change.
-                            if (geometry == null || shouldRecognizeBoardChange(bitmap, geometry)) {
+                            // Initial discovery and rejected reads are retried.
+                            // Accepted boards use the stable watcher to filter unchanged frames.
+                            val retryRequested = forceBoardRescan
+                            if (geometry == null || retryRequested || shouldRecognizeBoardChange(bitmap, geometry)) {
+                                forceBoardRescan = false
                                 recognizer?.scan(bitmap)
                             }
                         } finally {
@@ -468,6 +489,12 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         recognizer?.close()
         recognizer = null
+        frameDiagnosticsSent = false
+        forceBoardRescan = false
+        watchedBoardGeometry = null
+        stableBoardSignature = null
+        candidateBoardSignature = null
+        candidateBoardFrames = 0
         arrowOverlay?.close()
         arrowOverlay = null
         analysisJob?.cancel()
