@@ -64,15 +64,12 @@ internal class FenshotWebRecognizer(
                         return@post
                     }
                     val placement = result.getString("placement")
-                    val scoresJson = result.getJSONArray("confidences")
-                    val scores = List(scoresJson.length()) { index ->
-                        scoresJson.getDouble(index).toFloat()
-                    }
-                    val decoded = if (
-                        result.optBoolean("reliable", false) &&
-                        result.optBoolean("plausible", false)
-                    ) {
-                        FenshotPlacementAdapter.decode(placement, scores)
+                    val decoded = if (result.optBoolean("reliable", false)) {
+                        FenshotPlacementAdapter.decode(
+                            placement,
+                            result.optDouble("meanConfidence", 0.0).toFloat(),
+                            result.optDouble("minConfidence", 0.0).toFloat()
+                        )
                     } else {
                         BoardPositionDecoder.Result.Rejected(
                             "Board read is uncertain. Keep the full board visible."
@@ -199,6 +196,7 @@ internal class FenshotWebRecognizer(
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body><script type="module">
 let recognizer = null;
+let fenshotModule = null;
 let busy = false;
 const MODEL = "https://cdn.jsdelivr.net/npm/@scoriiu/fenshot@0.1.6/model/chess-tiles-v2.onnx";
 const WASM = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0/dist/";
@@ -240,7 +238,7 @@ window.gambitScan = async (base64) => {
     } else {
       GambitBridge.onResult(JSON.stringify({
         found: true,
-        placement: fenshot.resolveOrientation(result.placement).placement,
+        placement: fenshotModule.resolveOrientation(result.placement).placement,
         meanConfidence: result.meanConfidence,
         minConfidence: result.minConfidence,
         reliable: result.reliable
@@ -255,16 +253,16 @@ window.gambitScan = async (base64) => {
 
 try {
   GambitBridge.onStatus("Downloading Fenshot JavaScript module…");
-  const fenshot = await withTimeout(
+  fenshotModule = await withTimeout(
     import("https://esm.sh/@scoriiu/fenshot@0.1.6?bundle&deps=onnxruntime-web@1.26.0"),
     "Fenshot module import",
     30000
   );
-  if (typeof fenshot.createRecognizer !== "function") {
+  if (typeof fenshotModule.createRecognizer !== "function") {
     throw new Error("Fenshot module did not export createRecognizer");
   }
   GambitBridge.onStatus("Fenshot module loaded • preparing recognizer…");
-  recognizer = fenshot.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
+  recognizer = fenshotModule.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
   // Fenshot warmUp() intentionally swallows its own failures. The first
   // recognize() call below is authoritative and reports runtime/model errors.
   recognizer.warmUp();
