@@ -72,28 +72,30 @@ class FloatingBubbleService : Service() {
                 if (::appLine.isInitialized) appLine.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel
             }
             ACTION_QUIT_ANALYSIS -> {
-                sessionPrefs.edit().putBoolean(KEY_ANALYSIS_ACTIVE, false).apply()
-                stopService(Intent(this, ScreenCaptureService::class.java))
-                stopSelf()
+                quitAnalysis()
                 return START_NOT_STICKY
             }
-            ACTION_CAPTURE_STATUS, ACTION_ENGINE_RESULT -> {
+            ACTION_CAPTURE_STATUS -> {
                 if (!sessionPrefs.getBoolean(KEY_ANALYSIS_ACTIVE, false)) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                if (intent.action == ACTION_CAPTURE_STATUS) {
                 val status = intent.getStringExtra(EXTRA_CAPTURE_STATUS) ?: "Waiting for screen capture"
                 if (::captureLine.isInitialized) captureLine.text = status
             }
-                } else {
+            ACTION_ENGINE_RESULT -> {
+                if (!sessionPrefs.getBoolean(KEY_ANALYSIS_ACTIVE, false)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 val move = intent.getStringExtra(EXTRA_BEST_MOVE).orEmpty()
                 val detail = intent.getStringExtra(EXTRA_ENGINE_DETAIL).orEmpty()
                 val success = intent.getBooleanExtra(EXTRA_ENGINE_SUCCESS, false)
-                if (::bestMoveLine.isInitialized) bestMoveLine.text = if (success && move.isNotBlank()) move else if (filipino) "Walang galaw" else "Unavailable"
+                if (::bestMoveLine.isInitialized) bestMoveLine.text =
+                    if (success && move.isNotBlank()) move else if (filipino) "Walang galaw" else "Unavailable"
                 if (::analysisDetailLine.isInitialized) analysisDetailLine.text = detail
-                if (::captureLine.isInitialized) captureLine.text = if (success) { if (filipino) "Tapos ang Stockfish analysis" else "Stockfish analysis complete" } else detail
-                }
+                if (::captureLine.isInitialized) captureLine.text =
+                    if (success) { if (filipino) "Tapos ang Stockfish analysis" else "Stockfish analysis complete" } else detail
             }
         }
         return START_NOT_STICKY
