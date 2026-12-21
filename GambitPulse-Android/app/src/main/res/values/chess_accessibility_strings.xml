@@ -1,0 +1,3 @@
+<resources>
+    <string name="chess_accessibility_description">When enabled, ChessPulse reads only chess notation and piece labels visible in your selected chess app to help reconstruct the board position. It does not control the chess app.</string>
+</resources>
