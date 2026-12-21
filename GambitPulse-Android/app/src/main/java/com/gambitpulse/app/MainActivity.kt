@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
             var boardStyle by remember { mutableStateOf(prefs.getString("board_style", "Modern") ?: "Modern") }
             var pieceStyle by remember { mutableStateOf(prefs.getString("piece_style", "Classic") ?: "Classic") }
             var bubbleStyle by remember { mutableStateOf(prefs.getString("bubble_style", "Glass") ?: "Glass") }
+            var language by remember { mutableStateOf(prefs.getString("language", "en") ?: "en") }
             var move by remember { mutableIntStateOf(0) }
             var explanationOpen by remember { mutableStateOf(true) }
             val accent = remember(theme, customAccent, customColors) {
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             boardStyle, { boardStyle = it; prefs.edit().putString("board_style", it).apply() },
                             pieceStyle, { pieceStyle = it; prefs.edit().putString("piece_style", it).apply() },
                             bubbleStyle, { bubbleStyle = it; prefs.edit().putString("bubble_style", it).apply() },
+                            language, { language = it; prefs.edit().putString("language", it).apply() },
                             { page = "Home" }
                         )
                         "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, { testEngine(depth.toInt()) }, { page = "Home" })
@@ -310,10 +312,11 @@ private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String, mo
 }
 
 @Composable
-private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, back:()->Unit) {
+private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, language:String, setLanguage:(String)->Unit, back:()->Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading("Settings", back)
         Group("APPEARANCE") {
+            ValueRow("Language", if (language == "fil") "Filipino  ⌄" else "English  ⌄") { setLanguage(if (language == "fil") "en" else "fil") }
             ValueRow("Theme", theme, openThemes)
             ValueRow("Board Style", board+"  ⌄") { setBoard(if(board=="Modern") "Classic" else "Modern") }
             ValueRow("Piece Style", pieces+"  ⌄") { setPieces(if(pieces=="Classic") "Modern" else "Classic") }
