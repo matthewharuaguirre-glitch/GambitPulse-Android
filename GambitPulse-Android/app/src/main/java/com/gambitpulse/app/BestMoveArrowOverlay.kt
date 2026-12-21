@@ -166,29 +166,37 @@ internal class BestMoveArrowOverlay(
             val inset = unit * .34f
             val endX = to.first - ux * inset
             val endY = to.second - uy * inset
-            val knightLike = kotlin.math.abs(dx) > squareW * .8f &&
-                kotlin.math.abs(dy) > squareH * .8f &&
-                kotlin.math.abs(dx) < squareW * 2.2f &&
-                kotlin.math.abs(dy) < squareH * 2.2f
+            val dxCells = kotlin.math.abs(dx / squareW)
+            val dyCells = kotlin.math.abs(dy / squareH)
+            val knightLike = (kotlin.math.abs(dxCells - 1f) < .15f && kotlin.math.abs(dyCells - 2f) < .15f) ||
+                (kotlin.math.abs(dxCells - 2f) < .15f && kotlin.math.abs(dyCells - 1f) < .15f)
+            val horizontalFirst = dxCells < dyCells
+            val radius = unit * .22f
             val path = Path().apply {
                 moveTo(from.first, from.second)
-                if (knightLike) {
-                    val radius = unit * .22f
+                if (knightLike && horizontalFirst) {
                     val cornerX = endX
                     val cornerY = from.second
-                    lineTo(cornerX - radius, cornerY)
-                    quadTo(cornerX, cornerY, cornerX, cornerY + radius)
+                    lineTo(cornerX - kotlin.math.sign(dx) * radius, cornerY)
+                    quadTo(cornerX, cornerY, cornerX, cornerY + kotlin.math.sign(dy) * radius)
+                } else if (knightLike) {
+                    val cornerX = from.first
+                    val cornerY = endY
+                    lineTo(cornerX, cornerY - kotlin.math.sign(dy) * radius)
+                    quadTo(cornerX, cornerY, cornerX + kotlin.math.sign(dx) * radius, cornerY)
                 }
                 lineTo(endX, endY)
             }
+            val arrowUx = if (knightLike && horizontalFirst) 0f else if (knightLike) kotlin.math.sign(dx) else ux
+            val arrowUy = if (knightLike && horizontalFirst) kotlin.math.sign(dy) else if (knightLike) 0f else uy
             val head = unit * if (secondary) .17f else .22f
             val wing = unit * if (secondary) .12f else .16f
-            val baseX = endX - ux * head
-            val baseY = endY - uy * head
+            val baseX = endX - arrowUx * head
+            val baseY = endY - arrowUy * head
             val headPath = Path().apply {
                 moveTo(endX, endY)
-                lineTo(baseX - uy * wing, baseY + ux * wing)
-                lineTo(baseX + uy * wing, baseY - ux * wing)
+                lineTo(baseX - arrowUy * wing, baseY + arrowUx * wing)
+                lineTo(baseX + arrowUy * wing, baseY - arrowUx * wing)
                 close()
             }
             paint.style = Paint.Style.STROKE
