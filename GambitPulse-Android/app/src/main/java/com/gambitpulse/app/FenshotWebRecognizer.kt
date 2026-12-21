@@ -60,7 +60,8 @@ internal class FenshotWebRecognizer(
                 try {
                     val result = JSONObject(json)
                     if (!result.optBoolean("found", false)) {
-                        onPosition(BoardPositionDecoder.Result.Rejected("Recognition active • no chessboard found yet"))
+                        onStatus("BOARD_NOT_FOUND • no chessboard located in captured frame")
+                        onPosition(BoardPositionDecoder.Result.Rejected("BOARD_NOT_FOUND • keep the complete chessboard visible"))
                         return@post
                     }
                     val placement = result.getString("placement")
@@ -77,17 +78,33 @@ internal class FenshotWebRecognizer(
                             blackAtBottom = result.optString("orientation", "white") == "black"
                         )
                     } else null
-                    val decoded = if (result.optBoolean("reliable", false)) {
+                    val meanConfidence = result.optDouble("meanConfidence", Double.NaN).toFloat()
+                    val minConfidence = result.optDouble("minConfidence", Double.NaN).toFloat()
+                    val reliable = result.optBoolean("reliable", false)
+                    onStatus(
+                        "FENSHOT_RESULT • reliable=" + reliable +
+                            " • mean=" + "%.3f".format(java.util.Locale.US, meanConfidence) +
+                            " • min=" + "%.3f".format(java.util.Locale.US, minConfidence) +
+                            " • geometry=" + (geometry != null)
+                    )
+                    val decoded = if (reliable) {
                         FenshotPlacementAdapter.decode(
                             placement,
-                            result.optDouble("meanConfidence", 0.0).toFloat(),
-                            result.optDouble("minConfidence", 0.0).toFloat(),
+                            meanConfidence,
+                            minConfidence,
                             geometry
                         )
                     } else {
                         BoardPositionDecoder.Result.Rejected(
-                            "Board read is uncertain. Keep the full board visible."
+                            "FENSHOT_UNRELIABLE • confidence gate rejected placement • mean=" +
+                                "%.3f".format(java.util.Locale.US, meanConfidence) +
+                                " • min=" + "%.3f".format(java.util.Locale.US, minConfidence)
                         )
+                    }
+                    if (decoded is BoardPositionDecoder.Result.Rejected) {
+                        onStatus("BOARD_REJECTED • " + decoded.reason.take(150))
+                    } else {
+                        onStatus("BOARD_ACCEPTED • placement validated")
                     }
                     onPosition(decoded)
                 } catch (error: Exception) {
