@@ -26,7 +26,7 @@ class FloatingBubbleService : Service() {
     private lateinit var appLine: TextView
     private lateinit var captureLine: TextView
     private lateinit var bestMoveLine: TextView
-    private lateinit var analysisDetailLine: TextView
+    private lateinit var analysisDetailLine: TextView\n    private lateinit var sideToMoveLine: TextView\n    private lateinit var enemyReplyLine: TextView
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
     private var expanded = true
@@ -290,6 +290,17 @@ class FloatingBubbleService : Service() {
             }
             else -> true
         }
+    }
+
+    private fun refreshAnalysisControls() {
+        if (!::sideToMoveLine.isInitialized || !::enemyReplyLine.isInitialized) return
+        val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
+        val enemy = prefs.getBoolean("show_enemy_best_move", false)
+        sideToMoveLine.text = "Turn: " + if (side == "w") "White" else "Black"
+        enemyReplyLine.text = "Enemy reply: " + if (enemy) "ON" else "OFF"
+        sideToMoveLine.contentDescription = "Change side to move. Current: " + if (side == "w") "White" else "Black"
+        enemyReplyLine.contentDescription = "Show enemy best move: " + if (enemy) "on" else "off"
     }
 
     private fun refreshModes() {
