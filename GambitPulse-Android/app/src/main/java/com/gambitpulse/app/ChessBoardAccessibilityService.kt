@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import java.util.Locale
 
 /**
  * Opt-in, target-app-only reader for visible chess notation and accessible piece labels.
@@ -22,7 +21,9 @@ class ChessBoardAccessibilityService : AccessibilityService() {
             flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             notificationTimeout = 180L
-            packageNames = arrayOf(target).takeIf { target.isNotBlank() }
+            // Package filtering is enforced below against the user's current selection.
+            // Leaving this null lets the user change the selected app without re-enabling the service.
+            packageNames = null
         }
         saveStatus("Accessibility reader connected for ${target.ifBlank { "no selected app" }}")
     }
