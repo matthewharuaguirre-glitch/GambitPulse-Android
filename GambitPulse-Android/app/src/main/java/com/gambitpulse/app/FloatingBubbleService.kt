@@ -11,11 +11,12 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.HorizontalScrollView
 import android.graphics.Color
 import android.util.TypedValue
 
 /**
- * GambitPulse glass overlay. The displayed evaluation and move are preview values
+ * ChessPulse glass overlay. The displayed evaluation and move are preview values
  * until live screen capture and board recognition are implemented.
  */
 class FloatingBubbleService : Service() {
@@ -36,7 +37,7 @@ class FloatingBubbleService : Service() {
     private var moved = false
     private var selectedChessAppLabel = "Selected chess app"
     private var filipino = false
-    private var selectedMode = "Best Move"
+    private var selectedMode = "Crazy"
     private var compactStyle = false
     private val modeViews = mutableListOf<TextView>()
 
@@ -46,6 +47,7 @@ class FloatingBubbleService : Service() {
         val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
         filipino = preferences.getString("language", "en") == "fil"
         compactStyle = preferences.getString("bubble_style", "Glass") == "Compact"
+        selectedMode = preferences.getString("assistant_mode", "Crazy") ?: "Crazy"
         buildOverlay()
         params = WindowManager.LayoutParams(
             dp(if (compactStyle) 248 else 276),
@@ -123,12 +125,12 @@ class FloatingBubbleService : Service() {
         }
         header.addView(label("♞", 25f, "#C9A8FF", true), LinearLayout.LayoutParams(dp(38), dp(38)))
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBlock.addView(label("GambitPulse", 15f, "#FFFFFF", true))
+        titleBlock.addView(label("ChessPulse", 15f, "#FFFFFF", true))
         titleBlock.addView(label("AI CHESS ASSISTANT", 8f, "#BBA8E7", true))
         header.addView(titleBlock, LinearLayout.LayoutParams(0, dp(38), 1f))
         header.addView(label("−", 24f, "#55E7FF", true).apply {
             gravity = Gravity.CENTER
-            contentDescription = "Minimize GambitPulse to floating circle"
+            contentDescription = "Minimize ChessPulse to floating circle"
             setOnClickListener { collapseToCircle() }
         }, LinearLayout.LayoutParams(dp(34), dp(38)))
         header.addView(label("×", 25f, "#E6DFFF", true).apply {
@@ -183,23 +185,28 @@ class FloatingBubbleService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        listOf("Best Move", "Explain", "Practice").forEach { mode ->
+        val modeScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        listOf("Crazy", "Aggressive", "Trapper", "Defensive", "Positional", "Counterattacker", "Endgame Specialist").forEach { mode ->
             val chip = label(mode, 9f, "#FFFFFF", true).apply {
                 gravity = Gravity.CENTER
+                setPadding(dp(9), 0, dp(9), 0)
                 background = rounded(if (mode == selectedMode) "#583A88" else "#242039", 10).apply {
-                    setStroke(dp(1), if (mode == selectedMode) accent else Color.parseColor("#554D426F"))
+                    setStroke(dp(1), if (mode == selectedMode) accentColor() else Color.parseColor("#554D426F"))
                 }
                 setOnClickListener {
                     selectedMode = mode
+                    getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).edit().putString("assistant_mode", mode).apply()
                     refreshModes()
+                    if (attached) {
+                        root.background = (root.background as? GradientDrawable)?.mutate()?.apply { setStroke(dp(1), accentColor()) }
+                    }
                 }
             }
             modeViews.add(chip)
-            modes.addView(chip, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-                marginEnd = dp(5)
-            })
+            modes.addView(chip, LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(5) })
         }
-        root.addView(modes)
+        modeScroll.addView(modes)
+        root.addView(modeScroll)
 
         root.addView(label("Analysis will appear after a valid board position is recognized.", 9f, "#8F88A8", false).apply {
             setPadding(0, dp(8), 0, dp(5))
@@ -227,7 +234,7 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 27f)
-            contentDescription = "Open GambitPulse assistant"
+            contentDescription = "Open ChessPulse assistant"
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.parseColor("#593B91"), Color.parseColor("#142B49"))
@@ -286,7 +293,7 @@ class FloatingBubbleService : Service() {
     }
 
     private fun refreshModes() {
-        val modes = listOf("Best Move", "Explain", "Practice")
+        val modes = listOf("Crazy", "Aggressive", "Trapper", "Defensive", "Positional", "Counterattacker", "Endgame Specialist")
         modeViews.forEachIndexed { index, view ->
             view.background = rounded(if (modes[index] == selectedMode) "#583A88" else "#242039", 10).apply {
                 setStroke(dp(1), if (modes[index] == selectedMode) accentColor() else Color.parseColor("#554D426F"))
@@ -320,6 +327,19 @@ class FloatingBubbleService : Service() {
 
     private fun accentColor(): Int {
         val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("custom_colors", false)) {
+            val modeHex = when (prefs.getString("assistant_mode", "Crazy")) {
+                "Crazy" -> "#FF2E93"
+                "Aggressive" -> "#FF3B30"
+                "Trapper" -> "#FF9F0A"
+                "Defensive" -> "#00D4FF"
+                "Positional" -> "#30D158"
+                "Counterattacker" -> "#9D4EDD"
+                "Endgame Specialist" -> "#FFD60A"
+                else -> "#FF2E93"
+            }
+            return Color.parseColor(modeHex)
+        }
         val hex = when (prefs.getString("theme", "Galaxy")) {
             "Neon", "Galaxy", "Neon Purple" -> "#B58AFF"
             "Ocean", "Cyber Blue" -> "#55DDF5"
