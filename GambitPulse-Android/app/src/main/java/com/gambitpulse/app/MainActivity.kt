@@ -36,6 +36,19 @@ private data class ChessApp(val packageName: String, val label: String)
 private val Violet = Color(0xFFB58AFF)
 private val Cyan = Color(0xFF55E7FF)
 private val Muted = Color(0xFFB8B2D0)
+private data class AssistantMode(val name: String, val subtitle: String, val icon: String, val hex: String) {
+    val color: Color get() = Color(android.graphics.Color.parseColor(hex))
+}
+private val AssistantModes = listOf(
+    AssistantMode("Crazy", "(Risky & Unpredictable)", "♛", "#FF2E93"),
+    AssistantMode("Aggressive", "(Attacking & Direct)", "⚔", "#FF3B30"),
+    AssistantMode("Trapper", "(Tactical Traps)", "⊕", "#FF9F0A"),
+    AssistantMode("Defensive", "(Solid & Safe)", "⬟", "#00D4FF"),
+    AssistantMode("Positional", "(Long-Term Play)", "❧", "#30D158"),
+    AssistantMode("Counterattacker", "(Strike Back)", "⇄", "#9D4EDD"),
+    AssistantMode("Endgame Specialist", "(Endgame Technique)", "♜", "#FFD60A")
+)
+private fun assistantMode(name: String) = AssistantModes.firstOrNull { it.name == name } ?: AssistantModes[0]
 
 class MainActivity : ComponentActivity() {
     private lateinit var screenCaptureLauncher: ActivityResultLauncher<Intent>
@@ -84,6 +97,7 @@ class MainActivity : ComponentActivity() {
             var pieceStyle by remember { mutableStateOf(prefs.getString("piece_style", "Classic") ?: "Classic") }
             var bubbleStyle by remember { mutableStateOf(prefs.getString("bubble_style", "Glass") ?: "Glass") }
             var language by remember { mutableStateOf(prefs.getString("language", "en") ?: "en") }
+            var selectedMode by remember { mutableStateOf(prefs.getString("assistant_mode", "Crazy") ?: "Crazy") }
             var move by remember { mutableIntStateOf(0) }
             var explanationOpen by remember { mutableStateOf(true) }
             val accent = remember(theme, customAccent, customColors) {
@@ -108,7 +122,7 @@ class MainActivity : ComponentActivity() {
                             },
                             { page = it }, { showTheme = true }
                         )
-                        "Analysis" -> AnalysisPage(accent, depth.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH), arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1 + 5) % 5 }, { move = (move + 1) % 5 })
+                        "Analysis" -> AnalysisPage(accent, depth.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH), arrows, evaluation, explain, boardStyle, pieceStyle, move, explanationOpen, selectedMode, customColors, { explanationOpen = !explanationOpen }, { page = "Home" }, { move = (move - 1 + 5) % 5 }, { move = (move + 1) % 5 })
                         "Settings" -> SettingsPage(
                             theme, { showTheme = true }, depth, { depth = it.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat()); prefs.edit().putFloat("engine_depth", depth).apply() },
                             arrows, { arrows = it; prefs.edit().putBoolean("show_arrows", it).apply() },
@@ -119,13 +133,14 @@ class MainActivity : ComponentActivity() {
                             pieceStyle, { pieceStyle = it; prefs.edit().putString("piece_style", it).apply() },
                             bubbleStyle, { bubbleStyle = it; prefs.edit().putString("bubble_style", it).apply() },
                             language, { language = it; prefs.edit().putString("language", it).apply() },
+                            selectedMode, { selectedMode = it; prefs.edit().putString("assistant_mode", it).apply() },
                             { page = "Home" }
                         )
                         "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, language, { testEngine(depth.toInt()) }, { page = "Home" })
                         "Themes & Style" -> FeaturePage("Themes & Style", "Choose your neon palette, board appearance, piece style and glow effects.", "✦", { showTheme = true }, { page = "Home" })
                         "Saved" -> FeaturePage("Saved Analysis", "Your saved positions and important moves will appear here.", "▣", null, { page = "Home" })
-                        "Premium" -> FeaturePage("GambitPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
-                        else -> FeaturePage("About GambitPulse", "Your AI Chess Assistant\\nVersion 2.4.0\\nPowered by Stockfish 19.", "♞", null, { page = "Home" })
+                        "Premium" -> FeaturePage("ChessPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
+                        else -> FeaturePage("About ChessPulse", "Your AI Chess Assistant\\nVersion 2.4.0\\nPowered by Stockfish 19.", "♞", null, { page = "Home" })
                     }
                     }
                     if (page in listOf("Home", "Analysis", "Saved", "Premium")) BottomTabs(page) { page = it }
@@ -137,7 +152,7 @@ class MainActivity : ComponentActivity() {
                 if (askOverlay) AlertDialog(
                     onDismissRequest = { askOverlay = false },
                     title = { Text("Allow floating bubble?") },
-                    text = { Text("GambitPulse needs permission to appear over your chess app. Android Settings will open only if you choose Allow.") },
+                    text = { Text("ChessPulse needs permission to appear over your chess app. Android Settings will open only if you choose Allow.") },
                     confirmButton = { TextButton(onClick = {
                         askOverlay = false
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
@@ -221,7 +236,7 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFF9B65FF), Color(0xFF3C226C)))), contentAlignment = Alignment.Center) { Text("♞", fontSize = 30.sp, color = Color.White) }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text("GambitPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
+            Column(Modifier.weight(1f)) { Text("ChessPulse", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Your AI Chess Assistant", color = Muted, fontSize = 12.sp) }
             TextButton(onClick = { navigate("Settings") }) { Text("⚙", color = Violet, fontSize = 25.sp) }
         }
         Glass(Modifier.fillMaxWidth(), Color(0xFF9B73FF)) {
@@ -239,7 +254,7 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
         MenuRow("♜", "Chess Engines", "Stockfish 19 • Chess.com / Lichess") { navigate("Chess Engines") }
         MenuRow("✦", "Themes & Style", "Customize colors, board and effects", customize)
         MenuRow("⚙", "Settings", "Analysis, appearance and floating bubble") { navigate("Settings") }
-        MenuRow("ⓘ", "About", "GambitPulse • Version 2.4.0") { navigate("About") }
+        MenuRow("ⓘ", "About", "ChessPulse • Version 2.4.0") { navigate("About") }
         Glass(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("Stockfish 19", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(if (busy) "RUNNING" else "READY", color = Cyan, fontSize = 10.sp) }
@@ -251,7 +266,9 @@ private fun HomePage(apps: List<ChessApp>, selected: String?, status: String, bu
 }
 
 @Composable
-private fun AnalysisPage(accent: Color, depth: Int, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit) {
+private fun AnalysisPage(accent: Color, depth: Int, arrows: Boolean, showEvaluation: Boolean, explainMoves: Boolean, boardStyle: String, pieceStyle: String, move: Int, expanded: Boolean, selectedMode: String, customColors: Boolean, toggle: () -> Unit, back: () -> Unit, prev: () -> Unit, next: () -> Unit) {
+    val mode = assistantMode(selectedMode)
+    val moveAccent = if (customColors) mode.color else accent
     var playing by remember { mutableStateOf(false) }
     var speed by remember { mutableIntStateOf(1) }
     LaunchedEffect(playing, speed) {
@@ -271,7 +288,7 @@ private fun AnalysisPage(accent: Color, depth: Int, arrows: Boolean, showEvaluat
                 Text("TOP LINE", color = Cyan, fontSize = 10.sp)
             }
         }
-        Board(arrows, boardStyle, pieceStyle, move)
+        Board(arrows, boardStyle, pieceStyle, move, moveAccent)
         if (explainMoves) Glass(Modifier.fillMaxWidth()) {
             Column(Modifier.clickable { toggle() }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text("☼", color = Color(0xFFFFD36B), fontSize = 22.sp); Text("Explanation", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp)); Text(if (expanded) "⌃" else "⌄", color = Muted) }
@@ -299,47 +316,71 @@ private fun AnalysisPage(accent: Color, depth: Int, arrows: Boolean, showEvaluat
 }
 
 @Composable
-private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String, moveIndex: Int) {
+private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String, moveIndex: Int, arrowColor: Color) {
     val board = listOf(
         listOf("♜","♞","♝","♛","♚","♝","♞","♜"), List(8){"♟"}, List(8){""}, List(8){""},
         List(8){""}, List(8){""}, List(8){"♙"}, listOf("♖","♘","♗","♕","♔","♗","♘","♖")
     )
-    var selected by remember { mutableIntStateOf(-1) }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).border(1.dp, Violet, RoundedCornerShape(10.dp))) {
+    // Sample preview coordinates; live engine coordinates belong to the live-board integration.
+    val pair = when (moveIndex) {
+        0 -> 52 to 36 // e2-e4
+        1 -> 62 to 45 // Ng1-f3, L-shaped knight move
+        2 -> 61 to 25 // Bf1-b5, diagonal bishop move
+        3 -> 60 to 62 // king-side castle preview
+        else -> 60 to 52
+    }
+    val fromRow = pair.first / 8
+    val fromCol = pair.first % 8
+    val toRow = pair.second / 8
+    val toCol = pair.second % 8
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).border(1.dp, arrowColor.copy(alpha = .75f), RoundedCornerShape(10.dp))) {
         Column(Modifier.fillMaxSize()) {
             board.forEachIndexed { r, row -> Row(Modifier.weight(1f)) {
-                row.forEachIndexed { c, piece ->
-                    Box(Modifier.weight(1f).fillMaxHeight().background(if (selected == r*8+c) Color(0xFF4A8C9C) else if (boardStyle == "Modern") { if ((r+c)%2==0) Color(0xFFD7C9EE) else Color(0xFF765D9D) } else { if ((r+c)%2==0) Color(0xFFE8DCC4) else Color(0xFF8A9B72) }).clickable { selected = r*8+c }, contentAlignment = Alignment.Center) {
+                row.forEachIndexed { col, piece ->
+                    val isFrom = r == fromRow && col == fromCol
+                    val isTo = r == toRow && col == toCol
+                    Box(Modifier.weight(1f).fillMaxHeight().background(
+                        if (boardStyle == "Modern") { if ((r+col)%2==0) Color(0xFFD7C9EE) else Color(0xFF765D9D) }
+                        else { if ((r+col)%2==0) Color(0xFFE8DCC4) else Color(0xFF8A9B72) }
+                    ), contentAlignment = Alignment.Center) {
                         if (piece.isNotEmpty()) Text(piece, fontSize = if (pieceStyle == "Modern") 23.sp else 26.sp, color = if (r < 2) Color(0xFF211A32) else Color.White)
+                        if (showArrow && (isFrom || isTo)) Canvas(Modifier.fillMaxSize()) {
+                            drawRect(arrowColor.copy(alpha = if (isFrom) .28f else .20f))
+                            drawRect(arrowColor.copy(alpha = .95f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2.dp.toPx()))
+                        }
                     }
                 }
             } }
         }
         if (showArrow) Canvas(Modifier.fillMaxSize()) {
-            val points = when (moveIndex) {
-                1 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.4375f, size.height*.8125f), androidx.compose.ui.geometry.Offset(size.width*.4375f, size.height*.5625f))
-                2 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.1875f, size.height*.4375f))
-                3 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.5625f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.8125f, size.height*.9375f))
-                4 -> Pair(androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.5625f, size.height*.9375f))
-                else -> Pair(androidx.compose.ui.geometry.Offset(size.width*.8125f, size.height*.9375f), androidx.compose.ui.geometry.Offset(size.width*.6875f, size.height*.6875f))
-            }
-            val a = points.first
-            val b = points.second
-            drawLine(Cyan, a, b, 7f)
-            val angle = kotlin.math.atan2(b.y-a.y, b.x-a.x)
-            val p = Path().apply {
-                moveTo(b.x,b.y)
-                lineTo(b.x-22f*kotlin.math.cos(angle-.55f).toFloat(),b.y-22f*kotlin.math.sin(angle-.55f).toFloat())
-                lineTo(b.x-22f*kotlin.math.cos(angle+.55f).toFloat(),b.y-22f*kotlin.math.sin(angle+.55f).toFloat())
+            val cellW = size.width / 8f
+            val cellH = size.height / 8f
+            val a = androidx.compose.ui.geometry.Offset((fromCol + .5f) * cellW, (fromRow + .5f) * cellH)
+            val b = androidx.compose.ui.geometry.Offset((toCol + .5f) * cellW, (toRow + .5f) * cellH)
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val length = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+            val ux = dx / length
+            val uy = dy / length
+            val start = androidx.compose.ui.geometry.Offset(a.x + ux * cellW * .18f, a.y + uy * cellH * .18f)
+            val tip = androidx.compose.ui.geometry.Offset(b.x - ux * cellW * .22f, b.y - uy * cellH * .22f)
+            drawLine(arrowColor.copy(alpha = .22f), start, tip, strokeWidth = 9.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(arrowColor, start, tip, strokeWidth = 2.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val angle = kotlin.math.atan2(tip.y - start.y, tip.x - start.x)
+            val head = 10.dp.toPx()
+            val path = Path().apply {
+                moveTo(tip.x, tip.y)
+                lineTo(tip.x - head * kotlin.math.cos(angle - .48f), tip.y - head * kotlin.math.sin(angle - .48f))
+                lineTo(tip.x - head * kotlin.math.cos(angle + .48f), tip.y - head * kotlin.math.sin(angle + .48f))
                 close()
             }
-            drawPath(p, Cyan)
+            drawPath(path, arrowColor)
         }
     }
 }
 
 @Composable
-private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, language:String, setLanguage:(String)->Unit, back:()->Unit) {
+private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, language:String, setLanguage:(String)->Unit, selectedMode:String, setSelectedMode:(String)->Unit, back:()->Unit) {
     val fil = language == "fil"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Heading(if (fil) "Mga Setting" else "Settings", back)
@@ -349,6 +390,9 @@ private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, se
             ValueRow(if (fil) "Estilo ng Board" else "Board Style", board+"  ⌄") { setBoard(if(board=="Modern") "Classic" else "Modern") }
             ValueRow(if (fil) "Estilo ng Piyesa" else "Piece Style", pieces+"  ⌄") { setPieces(if(pieces=="Classic") "Modern" else "Classic") }
             SwitchRow(if (fil) "Sariling Kulay" else "Custom Colors", custom, setCustom)
+            Text("ASSISTANT PLAYSTYLE", color = Color(0xFFB9A5E8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("Choose how the assistant approaches positions. The selected neon theme colors the board move overlay and bubble.", color = Muted, fontSize = 11.sp)
+            AssistantModePicker(selectedMode, setSelectedMode)
         }
         Group(if (fil) "PAGSUSURI" else "ANALYSIS") {
             val selectedDepth = depth.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH)
@@ -382,6 +426,55 @@ private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, se
             ValueRow(if (fil) "Estilo ng Bubble" else "Bubble Style", bubble+"  ⌄") { setBubble(if(bubble=="Glass") "Compact" else "Glass") }
             Text("Glass overlay preview. Live board data will be connected in a later part.", color = Muted, fontSize = 11.sp)
         }
+    }
+}
+
+
+@Composable
+private fun AssistantModePicker(selected: String, onSelect: (String) -> Unit) {
+    AssistantModes.chunked(2).forEach { rowModes ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rowModes.forEach { mode ->
+                val chosen = selected == mode.name
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF11101F))
+                        .border(if (chosen) 1.8.dp else 1.dp, if (chosen) mode.color else Color(0xFF3A3450), RoundedCornerShape(14.dp))
+                        .clickable { onSelect(mode.name) }.padding(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(mode.icon, color = mode.color, fontSize = 20.sp)
+                        Text(mode.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+                    }
+                    Text(mode.subtitle, color = Muted, fontSize = 9.sp, minLines = 1)
+                    Canvas(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(7.dp))) {
+                        val cell = size.width / 4f
+                        for (r in 0..3) for (col in 0..3) {
+                            drawRect(if ((r + col) % 2 == 0) Color(0xFFB6A5C8) else Color(0xFF4A3D60),
+                                androidx.compose.ui.geometry.Offset(col * cell, r * cell),
+                                androidx.compose.ui.geometry.Size(cell, cell))
+                        }
+                        val from = androidx.compose.ui.geometry.Offset(cell * .5f, cell * 2.5f)
+                        val to = androidx.compose.ui.geometry.Offset(cell * 2.5f, cell * 1.5f)
+                        drawRect(mode.color.copy(alpha = .30f), androidx.compose.ui.geometry.Offset(0f, cell * 2f), androidx.compose.ui.geometry.Size(cell, cell))
+                        drawRect(mode.color.copy(alpha = .23f), androidx.compose.ui.geometry.Offset(cell * 2f, cell), androidx.compose.ui.geometry.Size(cell, cell))
+                        drawRect(mode.color, androidx.compose.ui.geometry.Offset(0f, cell * 2f), androidx.compose.ui.geometry.Size(cell, cell), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                        drawRect(mode.color, androidx.compose.ui.geometry.Offset(cell * 2f, cell), androidx.compose.ui.geometry.Size(cell, cell), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                        drawLine(mode.color.copy(alpha = .28f), from, to, 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(mode.color, from, to, 2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                    if (chosen) Text("SELECTED ✓", color = mode.color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (rowModes.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF12101F)).padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("LEGEND", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text("➜  Best Move Arrow", color = Muted, fontSize = 10.sp)
+        Text("▣  From Square (Highlighted)", color = Muted, fontSize = 10.sp)
+        Text("▣  To Square (Highlighted)", color = Muted, fontSize = 10.sp)
     }
 }
 
