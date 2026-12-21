@@ -240,10 +240,10 @@ window.gambitScan = async (base64) => {
     } else {
       GambitBridge.onResult(JSON.stringify({
         found: true,
-        placement: result.placement,
-        confidences: result.confidences,
-        reliable: result.reliable,
-        plausible: result.plausible
+        placement: fenshot.resolveOrientation(result.placement).placement,
+        meanConfidence: result.meanConfidence,
+        minConfidence: result.minConfidence,
+        reliable: result.reliable
       }));
     }
   } catch (e) {
