@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
         stockfishStatus.value = "Starting Stockfish 19..."
         lifecycleScope.launch {
             try {
-                val report = Stockfish19Engine(applicationContext).analyze(depth = depth)
+                val report = Stockfish19Engine(applicationContext).analyze(depth = depth, maxTimeMs = if (depth >= 9) 5_000L else null)
                 val line = report.variations.firstOrNull()
                 val score = line?.mateIn?.let { "Mate in " + it }
                     ?: line?.scoreCentipawns?.let { String.format(Locale.US, "%.2f", it / 100.0) }
@@ -351,8 +351,29 @@ private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, se
             SwitchRow(if (fil) "Sariling Kulay" else "Custom Colors", custom, setCustom)
         }
         Group(if (fil) "PAGSUSURI" else "ANALYSIS") {
-            Text((if (fil) "Lalim ng Engine • " else "Engine Depth • ")+depth.toInt(), color = Color.White, fontWeight = FontWeight.SemiBold)
-            Slider(value = depth.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat()), onValueChange = setDepth, valueRange = MIN_ANALYSIS_DEPTH.toFloat()..MAX_ANALYSIS_DEPTH.toFloat(), steps = MAX_ANALYSIS_DEPTH - MIN_ANALYSIS_DEPTH - 1)
+            val selectedDepth = depth.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH)
+            val estimatedStrength = 1345 + ((selectedDepth - 1) * (3500 - 1345) / (MAX_ANALYSIS_DEPTH - MIN_ANALYSIS_DEPTH))
+            Text((if (fil) "Lalim ng Engine • " else "Stockfish Depth • ") + selectedDepth + "/18", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Slider(
+                value = selectedDepth.toFloat(),
+                onValueChange = { setDepth(it.toInt().coerceIn(MIN_ANALYSIS_DEPTH, MAX_ANALYSIS_DEPTH).toFloat()) },
+                valueRange = MIN_ANALYSIS_DEPTH.toFloat()..MAX_ANALYSIS_DEPTH.toFloat(),
+                steps = MAX_ANALYSIS_DEPTH - MIN_ANALYSIS_DEPTH - 1
+            )
+            Text(
+                if (selectedDepth <= 8) {
+                    if (fil) "Mabilis • inuuna ang bilis | Tinatayang target: $estimatedStrength Elo" else "Instant mode • speed priority | Approx. target: $estimatedStrength Elo"
+                } else {
+                    if (fil) "Mas malalim na pagsusuri • hanggang 5 segundo | Tinatayang target: $estimatedStrength Elo" else "Deeper analysis • up to 5 seconds | Approx. target: $estimatedStrength Elo"
+                },
+                color = Muted,
+                fontSize = 11.sp
+            )
+            Text(
+                if (fil) "Paalala: tantiya lamang ang Elo; hindi opisyal na rating ng engine." else "Note: Elo is only a rough estimate, not an official engine rating.",
+                color = Muted,
+                fontSize = 10.sp
+            )
             SwitchRow(if (fil) "Ipakita ang mga Arrow" else "Show Arrows", arrows, setArrows)
             SwitchRow(if (fil) "Ipakita ang Evaluation" else "Show Evaluation", eval, setEval)
             SwitchRow(if (fil) "Ipaliwanag ang mga Galaw" else "Explain Moves", explain, setExplain)
