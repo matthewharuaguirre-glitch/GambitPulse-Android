@@ -205,7 +205,10 @@ class ScreenCaptureService : Service() {
             sendOverlayStatus("Stockfish 19 • depth $depth • MultiPV 3 • searching…")
             val report = engine.analyze(fen = fen, depth = depth, maxTimeMs = timeLimitMs, multiPv = 3)
             if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
-            val best = report.bestMoveUci
+            val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            val mode = prefs.getString("assistant_mode", "Crazy") ?: "Crazy"
+            val selection = PersonalityMoveSelector.select(fen, report.variations, report.bestMoveUci, mode)
+            val best = selection.move.takeUnless { it == "Unavailable" }
             val success = report.completed && !best.isNullOrBlank()
             val candidates = report.variations.take(3).joinToString("\n") { pv ->
                 val score = pv.mateIn?.let { "M$it" }
@@ -213,13 +216,13 @@ class ScreenCaptureService : Service() {
                     ?: "—"
                 "${pv.rank}. ${pv.uciMoves.firstOrNull() ?: "—"}  ($score)"
             }
-            val reply = report.variations.firstOrNull()?.uciMoves?.getOrNull(1)
+            val reply = selection.variation?.uciMoves?.getOrNull(1) ?: report.variations.firstOrNull()?.uciMoves?.getOrNull(1)
             val moveText = buildString {
                 append(if (side == "w") "White" else "Black")
                 append(" best move: ")
                 append(best ?: "Unavailable")
             }
-            val detailText = "Stockfish 19 • ${report.engineName} • depth ${report.depth} • ${report.nodes} nodes\nTop candidates:\n${candidates.ifBlank { "No candidate lines returned." }}"
+            val detailText = "Stockfish 19 • ${report.engineName} • $mode mode • depth ${report.depth} • ${report.nodes} nodes\nTop candidates:\n${candidates.ifBlank { "No candidate lines returned." }}"
             if (success) {
                 lastAnalyzedKey = cacheKey
                 lastBestMove = best
