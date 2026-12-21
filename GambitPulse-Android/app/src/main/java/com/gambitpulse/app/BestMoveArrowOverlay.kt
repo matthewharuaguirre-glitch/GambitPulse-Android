@@ -48,7 +48,7 @@ internal class BestMoveArrowOverlay(
             view.bestMove = bestMove
             view.enemyReply = enemyReply
             view.accent = if (customColors) accentColor else Color.rgb(181, 138, 255)
-            view.enabled = showArrows && geometry != null && !bestMove.isNullOrBlank()
+            view.arrowsVisible = showArrows && geometry != null && !bestMove.isNullOrBlank()
             view.invalidate()
         }
     }
@@ -57,7 +57,7 @@ internal class BestMoveArrowOverlay(
         view.post {
             view.bestMove = null
             view.enemyReply = null
-            view.enabled = false
+            view.arrowsVisible = false
             view.invalidate()
         }
     }
@@ -74,7 +74,7 @@ internal class BestMoveArrowOverlay(
         var bestMove: String? = null
         var enemyReply: String? = null
         var accent: Int = Color.MAGENTA
-        var enabled: Boolean = false
+        var arrowsVisible: Boolean = false
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -84,7 +84,7 @@ internal class BestMoveArrowOverlay(
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            if (!enabled) return
+            if (!arrowsVisible) return
             val board = geometry ?: return
             val left = board.left * width
             val top = board.top * height
