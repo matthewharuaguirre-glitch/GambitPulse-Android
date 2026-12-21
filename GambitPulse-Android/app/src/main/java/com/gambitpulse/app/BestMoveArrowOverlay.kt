@@ -1,0 +1,214 @@
+package com.gambitpulse.app
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.DashPathEffect
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import kotlin.math.hypot
+import kotlin.math.min
+
+/** Lightweight non-touchable overlay driven by normalized Fenshot board corners. */
+internal class BestMoveArrowOverlay(
+    context: Context,
+    private val windowManager: WindowManager
+) {
+    private val view = ArrowView(context)
+    private var attached = false
+
+    init {
+        view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        windowManager.addView(view, params)
+        attached = true
+    }
+
+    fun update(
+        geometry: BoardPositionDecoder.BoardGeometry?,
+        bestMove: String?,
+        enemyReply: String?,
+        accentColor: Int,
+        showArrows: Boolean,
+        customColors: Boolean
+    ) {
+        view.post {
+            view.geometry = geometry
+            view.bestMove = bestMove
+            view.enemyReply = enemyReply
+            view.accent = if (customColors) accentColor else Color.rgb(181, 138, 255)
+            view.enabled = showArrows && geometry != null && !bestMove.isNullOrBlank()
+            view.invalidate()
+        }
+    }
+
+    fun clear() {
+        view.post {
+            view.bestMove = null
+            view.enemyReply = null
+            view.enabled = false
+            view.invalidate()
+        }
+    }
+
+    fun close() {
+        if (attached) {
+            try { windowManager.removeView(view) } catch (_: Exception) { }
+            attached = false
+        }
+    }
+
+    private class ArrowView(context: Context) : View(context) {
+        var geometry: BoardPositionDecoder.BoardGeometry? = null
+        var bestMove: String? = null
+        var enemyReply: String? = null
+        var accent: Int = Color.MAGENTA
+        var enabled: Boolean = false
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!enabled) return
+            val board = geometry ?: return
+            val left = board.left * width
+            val top = board.top * height
+            val right = board.right * width
+            val bottom = board.bottom * height
+            val squareW = (right - left) / 8f
+            val squareH = (bottom - top) / 8f
+            if (squareW <= 0f || squareH <= 0f) return
+            val primary = bestMove?.let { parseMove(it, board, left, top, squareW, squareH) } ?: return
+            drawSquareGlow(canvas, primary.first, left, top, squareW, squareH, accent)
+            drawSquareGlow(canvas, primary.second, left, top, squareW, squareH, accent)
+            drawArrow(canvas, primary.first, primary.second, squareW, squareH, accent, false)
+            val reply = enemyReply?.let { parseMove(it, board, left, top, squareW, squareH) }
+            if (reply != null) {
+                drawArrow(canvas, reply.first, reply.second, squareW, squareH, Color.rgb(255, 170, 65), true)
+            }
+        }
+
+        private fun parseMove(
+            uci: String,
+            board: BoardPositionDecoder.BoardGeometry,
+            left: Float,
+            top: Float,
+            squareW: Float,
+            squareH: Float
+        ): Pair<Pair<Float, Float>, Pair<Float, Float>>? {
+            if (uci.length < 4) return null
+            fun center(square: String): Pair<Float, Float>? {
+                if (square.length < 2 || square[0] !in 'a'..'h' || square[1] !in '1'..'8') return null
+                val file = square[0] - 'a'
+                val rank = square[1].digitToInt()
+                val col = if (board.blackAtBottom) 7 - file else file
+                val row = if (board.blackAtBottom) rank - 1 else 8 - rank
+                return (left + (col + .5f) * squareW) to (top + (row + .5f) * squareH)
+            }
+            val from = center(uci.substring(0, 2)) ?: return null
+            val to = center(uci.substring(2, 4)) ?: return null
+            return from to to
+        }
+
+        private fun drawSquareGlow(
+            canvas: Canvas,
+            point: Pair<Float, Float>,
+            left: Float,
+            top: Float,
+            squareW: Float,
+            squareH: Float,
+            color: Int
+        ) {
+            val col = ((point.first - left) / squareW).toInt().coerceIn(0, 7)
+            val row = ((point.second - top) / squareH).toInt().coerceIn(0, 7)
+            val rect = RectF(left + col * squareW, top + row * squareH, left + (col + 1) * squareW, top + (row + 1) * squareH)
+            fill.color = (color and 0x00FFFFFF) or 0x30200000
+            canvas.drawRoundRect(rect, squareW * .08f, squareH * .08f, fill)
+            paint.pathEffect = null
+            paint.color = (color and 0x00FFFFFF) or 0xAA000000.toInt()
+            paint.strokeWidth = min(squareW, squareH) * .045f
+            canvas.drawRoundRect(RectF(rect).apply { inset(paint.strokeWidth / 2, paint.strokeWidth / 2) }, squareW * .07f, squareH * .07f, paint)
+        }
+
+        private fun drawArrow(
+            canvas: Canvas,
+            from: Pair<Float, Float>,
+            to: Pair<Float, Float>,
+            squareW: Float,
+            squareH: Float,
+            color: Int,
+            secondary: Boolean
+        ) {
+            val dx = to.first - from.first
+            val dy = to.second - from.second
+            val distance = hypot(dx, dy)
+            if (distance < 1f) return
+            val ux = dx / distance
+            val uy = dy / distance
+            val unit = min(squareW, squareH)
+            val inset = unit * .34f
+            val endX = to.first - ux * inset
+            val endY = to.second - uy * inset
+            val knightLike = kotlin.math.abs(dx) > squareW * .8f &&
+                kotlin.math.abs(dy) > squareH * .8f &&
+                kotlin.math.abs(dx) < squareW * 2.2f &&
+                kotlin.math.abs(dy) < squareH * 2.2f
+            val path = Path().apply {
+                moveTo(from.first, from.second)
+                if (knightLike) {
+                    val radius = unit * .22f
+                    val cornerX = endX
+                    val cornerY = from.second
+                    lineTo(cornerX - radius, cornerY)
+                    quadTo(cornerX, cornerY, cornerX, cornerY + radius)
+                }
+                lineTo(endX, endY)
+            }
+            val head = unit * if (secondary) .17f else .22f
+            val wing = unit * if (secondary) .12f else .16f
+            val baseX = endX - ux * head
+            val baseY = endY - uy * head
+            val headPath = Path().apply {
+                moveTo(endX, endY)
+                lineTo(baseX - uy * wing, baseY + ux * wing)
+                lineTo(baseX + uy * wing, baseY - ux * wing)
+                close()
+            }
+            paint.style = Paint.Style.STROKE
+            paint.pathEffect = if (secondary) DashPathEffect(floatArrayOf(unit * .22f, unit * .16f), 0f) else null
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.color = (color and 0x00FFFFFF) or 0x66000000
+            paint.strokeWidth = unit * if (secondary) .10f else .22f
+            canvas.drawPath(path, paint)
+            paint.color = (color and 0x00FFFFFF) or (if (secondary) 0xCC000000.toInt() else 0xEE000000.toInt())
+            paint.strokeWidth = unit * if (secondary) .055f else .095f
+            canvas.drawPath(path, paint)
+            paint.pathEffect = null
+            fill.color = (color and 0x00FFFFFF) or 0xFF000000.toInt()
+            canvas.drawPath(headPath, fill)
+            if (!secondary) {
+                paint.color = Color.WHITE
+                paint.strokeWidth = unit * .025f
+                canvas.drawPath(path, paint)
+            }
+        }
+    }
+}
