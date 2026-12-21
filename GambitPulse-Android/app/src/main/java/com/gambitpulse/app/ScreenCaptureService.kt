@@ -24,7 +24,6 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import com.gambitpulse.core.engine.Stockfish19Engine
-import com.gambitpulse.core.domain.AnalysisReport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
