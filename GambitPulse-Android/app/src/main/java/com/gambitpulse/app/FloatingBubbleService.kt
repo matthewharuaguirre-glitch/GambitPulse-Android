@@ -24,6 +24,8 @@ class FloatingBubbleService : Service() {
     private lateinit var compactBubble: TextView
     private lateinit var appLine: TextView
     private lateinit var captureLine: TextView
+    private lateinit var diagnosticLog: TextView
+    private val diagnosticEntries = ArrayDeque<String>()
     private lateinit var bestMoveLine: TextView
     private lateinit var analysisDetailLine: TextView
     private lateinit var sideToMoveLine: TextView
@@ -87,6 +89,7 @@ class FloatingBubbleService : Service() {
                 }
                 val status = intent.getStringExtra(EXTRA_CAPTURE_STATUS) ?: "Waiting for screen capture"
                 if (::captureLine.isInitialized) captureLine.text = status
+                appendDiagnostic(status)
             }
             ACTION_ENGINE_RESULT -> {
                 if (!sessionPrefs.getBoolean(KEY_ANALYSIS_ACTIVE, false)) {
@@ -155,6 +158,23 @@ class FloatingBubbleService : Service() {
             setPadding(0, dp(2), 0, dp(8))
         }
         root.addView(captureLine)
+
+        val diagnosticHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(5), dp(8), dp(4))
+            background = rounded("#30244C", 10).apply { setStroke(dp(1), accent) }
+        }
+        diagnosticHeader.addView(label("◉", 12f, "#55DDF5", true))
+        diagnosticHeader.addView(label("  ENGINE DIAGNOSTICS", 8f, "#D8C9FF", true))
+        root.addView(diagnosticHeader, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(4) })
+        diagnosticLog = label("Waiting for diagnostic events…", 8f, "#AFA8C8", false).apply {
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            background = rounded("#211D39", 9).apply { setStroke(dp(1), Color.parseColor("#554D426F")) }
+            maxLines = 7
+        }
+        root.addView(diagnosticLog, LinearLayout.LayoutParams(-1, dp(78)))
 
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -264,6 +284,23 @@ class FloatingBubbleService : Service() {
         }, LinearLayout.LayoutParams(-1, dp(34)))
     }
 
+
+    private fun appendDiagnostic(message: String) {
+        if (!::diagnosticLog.isInitialized) return
+        val clean = message.replace('\n', ' ').take(150)
+        val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        diagnosticEntries.addLast("$stamp  $clean")
+        while (diagnosticEntries.size > 7) diagnosticEntries.removeFirst()
+        diagnosticLog.text = diagnosticEntries.joinToString("\n")
+        val lower = clean.lowercase(java.util.Locale.US)
+        val color = when {
+            lower.contains("fail") || lower.contains("error") || lower.contains("timeout") || lower.contains("no bestmove") -> "#FF6B7A"
+            lower.contains("complete") || lower.contains("bestmove received") || lower.contains("ready") -> "#63E6A5"
+            lower.contains("search") || lower.contains("depth") || lower.contains("uci") -> "#55DDF5"
+            else -> "#C9BCE8"
+        }
+        diagnosticLog.setTextColor(Color.parseColor(color))
+    }
 
     private fun quitAnalysis() {
         getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
