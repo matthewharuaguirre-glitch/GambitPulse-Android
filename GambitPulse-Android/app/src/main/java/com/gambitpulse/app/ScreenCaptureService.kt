@@ -69,7 +69,7 @@ class ScreenCaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        startCaptureForeground()
+        analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)\n        lastAnalyzedKey = null\n        inFlightKey = null\n        startCaptureForeground()
         sendOverlayStatus("Starting screen capture and chess recognition…")
         try {
             recognizer?.close()
