@@ -6,13 +6,13 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Opt-in, target-app-only reader for visible chess notation and accessible piece labels.
- * It deliberately stores only chess-like tokens, never arbitrary screen text.
+ * Opt-in reader limited to the chess app selected by the user.
+ * It reconstructs a position only when a complete numbered SAN history is
+ * exposed by the app's accessibility tree; it never guesses missing moves.
  */
 class ChessBoardAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
-        val target = targetPackage()
         serviceInfo = serviceInfo.apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -21,11 +21,9 @@ class ChessBoardAccessibilityService : AccessibilityService() {
             flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             notificationTimeout = 180L
-            // Package filtering is enforced below against the user's current selection.
-            // Leaving this null lets the user change the selected app without re-enabling the service.
             packageNames = null
         }
-        saveStatus("Accessibility reader connected for ${target.ifBlank { "no selected app" }}")
+        saveStatus("Accessibility reader connected. Open the selected chess app.")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -37,37 +35,41 @@ class ChessBoardAccessibilityService : AccessibilityService() {
             event.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return
 
         val root = rootInActiveWindow ?: return
-        val tokens = LinkedHashSet<String>()
-        collectChessTokens(root, tokens, 0)
-        if (tokens.isNotEmpty()) {
-            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val visibleText = ArrayList<String>()
+        collectVisibleText(root, visibleText, 0)
+        if (visibleText.isEmpty()) return
+
+        val reconstructed = AccessibleChessPosition.reconstruct(visibleText)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (reconstructed == null) {
             prefs.edit()
-                .putString(KEY_TOKENS, tokens.take(160).joinToString("\n"))
+                .remove(KEY_FEN)
+                .remove(KEY_MOVE_TEXT)
                 .putString(KEY_PACKAGE, target)
                 .putLong(KEY_CAPTURED_AT, System.currentTimeMillis())
-                .putString(KEY_STATUS, "Read ${tokens.size} chess notation/piece labels from $target")
+                .putString(KEY_STATUS, "Chess app does not currently expose a complete move list from move 1. Waiting; Stockfish is paused to prevent inaccurate moves.")
                 .apply()
+            return
         }
+
+        prefs.edit()
+            .putString(KEY_FEN, reconstructed.fen)
+            .putString(KEY_MOVE_TEXT, reconstructed.sanMoves.joinToString(" "))
+            .putString(KEY_PACKAGE, target)
+            .putLong(KEY_CAPTURED_AT, System.currentTimeMillis())
+            .putString(KEY_STATUS, "Rebuilt full position from ${reconstructed.sanMoves.size} legal moves.")
+            .apply()
     }
 
-    private fun collectChessTokens(node: AccessibilityNodeInfo?, out: MutableSet<String>, depth: Int) {
-        if (node == null || depth > 18 || out.size >= 160) return
-        addIfChessRelated(node.text?.toString(), out)
-        addIfChessRelated(node.contentDescription?.toString(), out)
-        for (i in 0 until minOf(node.childCount, 80)) {
-            collectChessTokens(node.getChild(i), out, depth + 1)
-            if (out.size >= 160) break
+    private fun collectVisibleText(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
+        if (node == null || depth > 20 || out.size >= 500) return
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.length <= 20_000 }?.let(out::add)
+        node.contentDescription?.toString()?.trim()
+            ?.takeIf { it.isNotEmpty() && it.length <= 20_000 }?.let(out::add)
+        for (i in 0 until minOf(node.childCount, 100)) {
+            collectVisibleText(node.getChild(i), out, depth + 1)
+            if (out.size >= 500) break
         }
-    }
-
-    private fun addIfChessRelated(raw: String?, out: MutableSet<String>) {
-        val value = raw?.trim()?.replace(Regex("\\s+"), " ") ?: return
-        if (value.isBlank() || value.length > 80) return
-        val normalized = value.trim().removePrefix("•").trim()
-        val move = MOVE_TOKEN.matches(normalized)
-        val piece = PIECE_LABEL.containsMatchIn(normalized)
-        val square = SQUARE_LABEL.matches(normalized)
-        if (move || piece || square) out.add(normalized)
     }
 
     private fun targetPackage(): String =
@@ -83,17 +85,10 @@ class ChessBoardAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val PREFS = "gambitpulse_settings"
-        const val KEY_TOKENS = "accessibility_chess_tokens"
+        const val KEY_FEN = "accessibility_verified_fen"
+        const val KEY_MOVE_TEXT = "accessibility_verified_moves"
         const val KEY_PACKAGE = "accessibility_chess_package"
         const val KEY_CAPTURED_AT = "accessibility_chess_captured_at"
         const val KEY_STATUS = "accessibility_chess_status"
-
-        private val MOVE_TOKEN = Regex(
-            "(?i)^(?:(?:[0-9]{1,3})\\.{1,3}\\s*)?(?:O-O(?:-O)?|0-0(?:-0)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|[a-h][1-8])(?:\\s*e\\.p\\.)?$"
-        )
-        private val SQUARE_LABEL = Regex("(?i)^[a-h][1-8]$")
-        private val PIECE_LABEL = Regex(
-            "(?i)^(?:white|black)\\s+(?:king|queen|rook|bishop|knight|pawn)(?:\\s+(?:on|at)\\s+[a-h][1-8])?$"
-        )
     }
 }
