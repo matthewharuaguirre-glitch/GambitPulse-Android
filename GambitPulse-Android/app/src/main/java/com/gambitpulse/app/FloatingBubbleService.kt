@@ -82,6 +82,8 @@ class FloatingBubbleService : Service() {
                 quitAnalysis()
                 return START_NOT_STICKY
             }
+            ACTION_HIDE_FOR_CAPTURE -> setOverlayVisible(false)
+            ACTION_RESTORE_AFTER_CAPTURE -> setOverlayVisible(true)
             ACTION_CAPTURE_STATUS -> {
                 if (!sessionPrefs.getBoolean(KEY_ANALYSIS_ACTIVE, false)) {
                     stopSelf()
@@ -329,6 +331,17 @@ class FloatingBubbleService : Service() {
         }
     }
 
+    /** Temporarily remove whichever assistant view is currently attached. */
+    private fun setOverlayVisible(visible: Boolean) {
+        if (!attached || !::params.isInitialized) return
+        val current = if (expanded) root else compactBubble
+        if (visible) {
+            if (current.parent == null) windowManager.addView(current, params)
+        } else {
+            if (current.parent != null) windowManager.removeView(current)
+        }
+    }
+
     private fun collapseToCircle() {
         if (!attached || !expanded) return
         windowManager.removeView(root)
@@ -495,6 +508,8 @@ class FloatingBubbleService : Service() {
         const val ACTION_START_ANALYSIS = "com.gambitpulse.app.action.START_ANALYSIS"
         const val ACTION_QUIT_ANALYSIS = "com.gambitpulse.app.action.QUIT_ANALYSIS"
         const val ACTION_CAPTURE_STATUS = "com.gambitpulse.app.action.CAPTURE_STATUS"
+        const val ACTION_HIDE_FOR_CAPTURE = "com.gambitpulse.app.action.HIDE_FOR_CAPTURE"
+        const val ACTION_RESTORE_AFTER_CAPTURE = "com.gambitpulse.app.action.RESTORE_AFTER_CAPTURE"
         const val EXTRA_CHESS_APP_LABEL = "extra_chess_app_label"
         const val EXTRA_CAPTURE_STATUS = "extra_capture_status"
         const val ACTION_ENGINE_RESULT = "com.gambitpulse.app.action.ENGINE_RESULT"
