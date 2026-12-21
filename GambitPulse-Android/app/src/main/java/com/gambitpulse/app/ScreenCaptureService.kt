@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * User-consented MediaProjection input connected to the Fenshot image recognizer.
@@ -45,6 +46,7 @@ class ScreenCaptureService : Service() {
     private var lastFrameAt = 0L
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
+    private var arrowOverlay: BestMoveArrowOverlay? = null
     @Volatile private var analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var analysisJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastAnalyzedKey: String? = null
@@ -87,6 +89,18 @@ class ScreenCaptureService : Service() {
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
                             )
                             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                            val showArrows = prefs.getBoolean("show_arrows", true)
+                            if (result.boardGeometry != null) {
+                                if (arrowOverlay == null && showArrows) {
+                                    arrowOverlay = BestMoveArrowOverlay(this@ScreenCaptureService, getSystemService(WINDOW_SERVICE) as WindowManager)
+                                }
+                                arrowOverlay?.update(
+                                    result.boardGeometry, null, null, modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
+                                    showArrows, prefs.getBoolean("custom_colors", false)
+                                )
+                            } else {
+                                arrowOverlay?.clear()
+                            }
                             val side = prefs.getString("analysis_side_to_move", "w") ?: "w"
                             val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
                             val key = "${result.piecePlacementFen} ${side} - - 0 1|d$depth"
@@ -199,7 +213,18 @@ class ScreenCaptureService : Service() {
                 append(best ?: "Unavailable")
             }
             val detailText = "Stockfish 19 • ${report.engineName} • depth ${report.depth} • ${report.nodes} nodes\nTop candidates:\n${candidates.ifBlank { "No candidate lines returned." }}"
-            if (success) lastAnalyzedKey = cacheKey
+            if (success) {
+                lastAnalyzedKey = cacheKey
+                val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+                withContext(Dispatchers.Main) {
+                    arrowOverlay?.update(
+                        position.boardGeometry, best, reply,
+                        modeAccentColor(prefs.getString("assistant_mode", "Crazy") ?: "Crazy"),
+                        prefs.getBoolean("show_arrows", true),
+                        prefs.getBoolean("custom_colors", false)
+                    )
+                }
+            }
             startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
                 action = FloatingBubbleService.ACTION_ENGINE_RESULT
                 putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, moveText)
@@ -271,6 +296,20 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun modeAccentColor(mode: String): Int {
+        val hex = when (mode) {
+            "Crazy" -> "#FF2E93"
+            "Aggressive" -> "#FF3B30"
+            "Trapper" -> "#FF9F0A"
+            "Defensive" -> "#00D4FF"
+            "Positional" -> "#30D158"
+            "Counterattacker" -> "#9D4EDD"
+            "Endgame Specialist" -> "#FFD60A"
+            else -> "#FF2E93"
+        }
+        return Color.parseColor(hex)
+    }
+
     private fun sendOverlayStatus(status: String) {
         startService(Intent(this, FloatingBubbleService::class.java).apply {
             action = FloatingBubbleService.ACTION_CAPTURE_STATUS
@@ -281,6 +320,8 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         recognizer?.close()
         recognizer = null
+        arrowOverlay?.close()
+        arrowOverlay = null
         analysisJob?.cancel()
         analysisJob = null
         inFlightKey = null
