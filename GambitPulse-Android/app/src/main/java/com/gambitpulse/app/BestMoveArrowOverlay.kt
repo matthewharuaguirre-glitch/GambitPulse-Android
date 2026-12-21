@@ -157,7 +157,7 @@ internal class BestMoveArrowOverlay(
         ) {
             val dx = to.first - from.first
             val dy = to.second - from.second
-            val distance = hypot(dx, dy)
+            val distance = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
             if (distance < 1f) return
             val ux = dx / distance
             val uy = dy / distance
