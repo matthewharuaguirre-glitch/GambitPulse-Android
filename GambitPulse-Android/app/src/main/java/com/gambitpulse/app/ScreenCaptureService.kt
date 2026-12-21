@@ -90,29 +90,45 @@ class ScreenCaptureService : Service() {
                                 "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • verifying move history…"
                             )
                             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
-                            // Stockfish is allowed to run only when Accessibility has
-                            // reconstructed a complete legal FEN from the app's move history.
+                            // Prefer a complete history-derived FEN. If it is unavailable,
+                            // build piece placement from the screenshot and require an explicit
+                            // side-to-move indicator from the chess app's accessibility tree.
                             val accessPackage = prefs.getString(ChessBoardAccessibilityService.KEY_PACKAGE, null)
                             val accessFen = prefs.getString(ChessBoardAccessibilityService.KEY_FEN, null)
                             val accessAt = prefs.getLong(ChessBoardAccessibilityService.KEY_CAPTURED_AT, 0L)
-                            val accessFresh = accessPackage == prefs.getString("selected_chess_app", null) &&
-                                accessFen != null && System.currentTimeMillis() - accessAt < 30_000L
+                            val sameApp = accessPackage == prefs.getString("selected_chess_app", null)
+                            val accessFresh = sameApp && accessFen != null &&
+                                System.currentTimeMillis() - accessAt < 30_000L
                             val fenMatchesScreenshot = accessFen?.substringBefore(' ') == result.piecePlacementFen
-                            if (!accessFresh || !fenMatchesScreenshot) {
+                            val sideAt = prefs.getLong(ChessBoardAccessibilityService.KEY_SIDE_CAPTURED_AT, 0L)
+                            val side = prefs.getString(ChessBoardAccessibilityService.KEY_SIDE_TO_MOVE, null)
+                            val sideFresh = sameApp && side in setOf("w", "b") &&
+                                System.currentTimeMillis() - sideAt < 8_000L
+                            val fen: String? = when {
+                                accessFresh && fenMatchesScreenshot -> accessFen
+                                sideFresh -> "${result.piecePlacementFen} ${side} - - 0 1"
+                                else -> null
+                            }
+                            if (fen == null) {
                                 lastAnalyzedKey = null
                                 lastBestMove = null
                                 lastEnemyReply = null
                                 arrowOverlay?.clear()
                                 sendOverlayStatus(
-                                    if (!accessFresh) {
-                                        "Board detected, but no complete accessible move history is available. Stockfish paused to avoid incorrect moves."
+                                    if (accessFresh && !fenMatchesScreenshot) {
+                                        "Screenshot board differs from move history. Waiting for a matching position or explicit turn indicator."
                                     } else {
-                                        "Move history and screenshot do not match yet. Waiting for a stable, verified board."
+                                        "Board recognized, but the app has not exposed whose turn it is. Waiting; FEN cannot safely be completed yet."
                                     }
                                 )
                             } else {
-                                val fen = accessFen!!
-                                val side = fen.split(' ').getOrNull(1) ?: "?"
+                                val sideToMove = fen.split(' ').getOrNull(1) ?: "?"
+                                val screenshotFallback = !(accessFresh && fenMatchesScreenshot)
+                                if (screenshotFallback) {
+                                    sendOverlayStatus("SCREENSHOT_FEN • piece placement recognized • side-to-move verified • castling/en-passant unavailable")
+                                } else {
+                                    sendOverlayStatus("HISTORY_FEN • complete legal move history verified against screenshot")
+                                }
                                 val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
                                 val key = "${fen}|d${depth}"
                                 val showArrows = prefs.getBoolean("show_arrows", true)
