@@ -118,7 +118,7 @@ class FloatingBubbleService : Service() {
             setPadding(dp(if (compactStyle) 10 else 14), dp(if (compactStyle) 9 else 12), dp(if (compactStyle) 10 else 14), dp(if (compactStyle) 9 else 12))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#2B1B4A"), Color.parseColor("#17172F"), Color.parseColor("#102236"))
+                intArrayOf(Color.parseColor("#E62B1B4A"), Color.parseColor("#E617172F"), Color.parseColor("#E6102236"))
             ).apply {
                 cornerRadius = dp(if (compactStyle) 15 else 22).toFloat()
                 setStroke(dp(1), accent)
@@ -282,7 +282,7 @@ class FloatingBubbleService : Service() {
             contentDescription = "Open ChessPulse assistant"
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#593B91"), Color.parseColor("#142B49"))
+                intArrayOf(Color.parseColor("#DD593B91"), Color.parseColor("#DD142B49"))
             ).apply {
                 shape = GradientDrawable.OVAL
                 setStroke(dp(2), accentColor())
