@@ -157,38 +157,61 @@ class ScreenCaptureService : Service() {
      */
     private fun analyzeRecognizedPosition(position: BoardPositionDecoder.Result.Accepted) {
         analysisScope.launch {
-            try {
-                val engine = Stockfish19Engine(applicationContext)
-                val white = engine.analyze(
-                    fen = "${position.piecePlacementFen} w - - 0 1",
-                    depth = 8,
-                    maxTimeMs = 3_000L
-                )
-                val black = engine.analyze(
-                    fen = "${position.piecePlacementFen} b - - 0 1",
-                    depth = 8,
-                    maxTimeMs = 3_000L
-                )
-                fun move(report: AnalysisReport): String {
-                    val best = report.bestMoveUci
-                    return if (report.completed && !best.isNullOrBlank()) best else "unavailable"
+            val preferences = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            val depth = preferences.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
+            val timeLimitMs = if (depth >= 9) 5_000L else null
+            val engine = Stockfish19Engine(applicationContext)
+
+            suspend fun analyzeSide(side: String): Pair<AnalysisReport?, String?> {
+                return try {
+                    val report = engine.analyze(
+                        fen = "${position.piecePlacementFen} ${side} - - 0 1",
+                        depth = depth,
+                        maxTimeMs = timeLimitMs
+                    )
+                    report to null
+                } catch (error: Exception) {
+                    null to (error.message ?: error.javaClass.simpleName)
                 }
-                fun score(report: AnalysisReport): String {
-                    val line = report.variations.firstOrNull()
+            }
+
+            try {
+                sendOverlayStatus("Stockfish 19 • depth $depth • analyzing both possible turns…")
+                val (white, whiteError) = analyzeSide("w")
+                val (black, blackError) = analyzeSide("b")
+
+                fun move(report: AnalysisReport?, error: String?): String = when {
+                    report?.completed == true && !report.bestMoveUci.isNullOrBlank() -> report.bestMoveUci!!
+                    error != null -> "error"
+                    else -> "no legal move"
+                }
+                fun score(report: AnalysisReport?): String {
+                    val line = report?.variations?.firstOrNull()
                     return line?.mateIn?.let { "M" + it }
                         ?: line?.scoreCentipawns?.let { String.format(java.util.Locale.US, "%.2f", it / 100.0) }
                         ?: "n/a"
                 }
-                val success = white.completed && black.completed &&
-                    !white.bestMoveUci.isNullOrBlank() && !black.bestMoveUci.isNullOrBlank()
-                val resultText = "White: ${move(white)}\nBlack: ${move(black)}"
-                val detail = "Stockfish 19 • White eval ${score(white)} • Black eval ${score(black)}\nTurn and castling history aren't visible with certainty; these are conditional candidates."
+                fun detail(report: AnalysisReport?, error: String?): String =
+                    error ?: if (report?.completed == true) {
+                        "depth ${report.depth}, ${report.nodes} nodes"
+                    } else {
+                        report?.diagnostics?.firstOrNull() ?: "No legal move returned"
+                    }
+
+                val whiteWorks = white?.completed == true && !white.bestMoveUci.isNullOrBlank()
+                val blackWorks = black?.completed == true && !black.bestMoveUci.isNullOrBlank()
+                val success = whiteWorks || blackWorks
+                val resultText = "White to move: ${move(white, whiteError)}\nBlack to move: ${move(black, blackError)}"
+                val detailText = "Stockfish 19 • depth $depth\nWhite eval ${score(white)} • Black eval ${score(black)}\nWhite: ${detail(white, whiteError)}\nBlack: ${detail(black, blackError)}\nTurn and castling history cannot be inferred reliably from a screenshot."
                 startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
                     action = FloatingBubbleService.ACTION_ENGINE_RESULT
                     putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, resultText)
-                    putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, detail)
+                    putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, detailText)
                     putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, success)
                 })
+                if (!success) {
+                    sendOverlayStatus("Stockfish did not return a legal move. Check the recognized board and engine diagnostics in the bubble.")
+                }
             } catch (error: Exception) {
                 sendOverlayStatus("Stockfish analysis failed: ${error.message ?: error.javaClass.simpleName}")
             }
