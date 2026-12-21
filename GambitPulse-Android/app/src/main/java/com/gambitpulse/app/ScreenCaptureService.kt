@@ -87,7 +87,7 @@ class ScreenCaptureService : Service() {
                     when (result) {
                         is BoardPositionDecoder.Result.Accepted -> {
                             sendOverlayStatus(
-                                "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
+                                "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • verifying move history…"
                             )
                             val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
                             // Stockfish is allowed to run only when Accessibility has
@@ -96,9 +96,12 @@ class ScreenCaptureService : Service() {
                             val accessFen = prefs.getString(ChessBoardAccessibilityService.KEY_FEN, null)
                             val accessAt = prefs.getLong(ChessBoardAccessibilityService.KEY_CAPTURED_AT, 0L)
                             val accessFresh = accessPackage == prefs.getString("selected_chess_app", null) &&
-                                accessFen != null && System.currentTimeMillis() - accessAt < 5_000L
+                                accessFen != null && System.currentTimeMillis() - accessAt < 30_000L
                             val fenMatchesScreenshot = accessFen?.substringBefore(' ') == result.piecePlacementFen
                             if (!accessFresh || !fenMatchesScreenshot) {
+                                lastAnalyzedKey = null
+                                lastBestMove = null
+                                lastEnemyReply = null
                                 arrowOverlay?.clear()
                                 sendOverlayStatus(
                                     if (!accessFresh) {
