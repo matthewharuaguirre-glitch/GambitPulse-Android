@@ -325,17 +325,31 @@ class FloatingBubbleService : Service() {
                 val dx = event.rawX - dragStartX
                 val dy = event.rawY - dragStartY
                 if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) moved = true
-                params.x = (dragOriginX + dx).toInt().coerceAtLeast(0)
-                params.y = (dragOriginY + dy).toInt().coerceAtLeast(0)
+                val maxX = (resources.displayMetrics.widthPixels - compactBubble.width).coerceAtLeast(0)
+                val maxY = (resources.displayMetrics.heightPixels - compactBubble.height).coerceAtLeast(0)
+                params.x = (dragOriginX + dx).toInt().coerceIn(0, maxX)
+                params.y = (dragOriginY + dy).toInt().coerceIn(0, maxY)
                 if (attached && !expanded) windowManager.updateViewLayout(compactBubble, params)
                 true
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) expandFromCircle()
+                if (!moved) expandFromCircle() else snapToNearestEdge(compactBubble)
                 true
             }
             else -> true
         }
+    }
+
+    private fun snapToNearestEdge(view: View) {
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val viewWidth = view.width.coerceAtLeast(dp(58))
+        val viewHeight = view.height.coerceAtLeast(dp(58))
+        val left = dp(8)
+        val right = (screenWidth - viewWidth - dp(8)).coerceAtLeast(0)
+        params.x = if (params.x + viewWidth / 2 < screenWidth / 2) left else right
+        params.y = params.y.coerceIn(dp(8), (screenHeight - viewHeight - dp(8)).coerceAtLeast(dp(8)))
+        if (attached) windowManager.updateViewLayout(view, params)
     }
 
     private fun refreshAnalysisControls() {
@@ -366,9 +380,15 @@ class FloatingBubbleService : Service() {
             }
             MotionEvent.ACTION_MOVE -> {
                 val start = view.tag as? FloatArray ?: return@OnTouchListener true
-                params.x = (start[2] + event.rawX - start[0]).toInt().coerceAtLeast(0)
-                params.y = (start[3] + event.rawY - start[1]).toInt().coerceAtLeast(0)
+                val maxX = (resources.displayMetrics.widthPixels - root.width).coerceAtLeast(0)
+                val maxY = (resources.displayMetrics.heightPixels - root.height).coerceAtLeast(0)
+                params.x = (start[2] + event.rawX - start[0]).toInt().coerceIn(0, maxX)
+                params.y = (start[3] + event.rawY - start[1]).toInt().coerceIn(0, maxY)
                 if (attached) windowManager.updateViewLayout(root, params)
+                true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                snapToNearestEdge(root)
                 true
             }
             else -> true
