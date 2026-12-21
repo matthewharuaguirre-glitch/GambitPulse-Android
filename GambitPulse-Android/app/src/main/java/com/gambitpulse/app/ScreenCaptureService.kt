@@ -173,7 +173,7 @@ class ScreenCaptureService : Service() {
                     val best = report.bestMoveUci
                     return if (report.completed && !best.isNullOrBlank()) best else "unavailable"
                 }
-                fun score(report: com.gambitpulse.core.engine.AnalysisReport): String {
+                fun score(report: AnalysisReport): String {
                     val line = report.variations.firstOrNull()
                     return line?.mateIn?.let { "M" + it }
                         ?: line?.scoreCentipawns?.let { String.format(java.util.Locale.US, "%.2f", it / 100.0) }
