@@ -23,7 +23,6 @@ internal class BestMoveArrowOverlay(
     private var attached = false
 
     init {
-        view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -139,7 +138,7 @@ internal class BestMoveArrowOverlay(
             val col = ((point.first - left) / squareW).toInt().coerceIn(0, 7)
             val row = ((point.second - top) / squareH).toInt().coerceIn(0, 7)
             val rect = RectF(left + col * squareW, top + row * squareH, left + (col + 1) * squareW, top + (row + 1) * squareH)
-            fill.color = (color and 0x00FFFFFF) or 0x30200000
+            fill.color = (color and 0x00FFFFFF) or 0x30000000
             canvas.drawRoundRect(rect, squareW * .08f, squareH * .08f, fill)
             paint.pathEffect = null
             paint.color = (color and 0x00FFFFFF) or 0xAA000000.toInt()
