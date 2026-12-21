@@ -167,7 +167,7 @@ class Stockfish19Engine(context: Context) {
 
     private fun resetProcess() {
         activeSearch = false
-        try { writer?.write("quit\\n"); writer?.flush() } catch (_: Exception) { }
+        try { writer?.write("quit"); writer?.newLine(); writer?.flush() } catch (_: Exception) { }
         try { reader?.close() } catch (_: Exception) { }
         try { writer?.close() } catch (_: Exception) { }
         process?.let { p ->
