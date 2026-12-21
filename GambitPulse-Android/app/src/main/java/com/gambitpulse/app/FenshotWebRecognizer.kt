@@ -64,11 +64,25 @@ internal class FenshotWebRecognizer(
                         return@post
                     }
                     val placement = result.getString("placement")
+                    val corners = result.optJSONObject("corners")
+                    val frame = result.optJSONObject("frame")
+                    val frameWidth = frame?.optDouble("width", 0.0)?.toFloat() ?: 0f
+                    val frameHeight = frame?.optDouble("height", 0.0)?.toFloat() ?: 0f
+                    val geometry = if (corners != null && frameWidth > 0f && frameHeight > 0f) {
+                        BoardPositionDecoder.BoardGeometry(
+                            left = (corners.optDouble("x0", 0.0) / frameWidth).toFloat(),
+                            top = (corners.optDouble("y0", 0.0) / frameHeight).toFloat(),
+                            right = (corners.optDouble("x1", 0.0) / frameWidth).toFloat(),
+                            bottom = (corners.optDouble("y1", 0.0) / frameHeight).toFloat(),
+                            blackAtBottom = result.optString("orientation", "white") == "black"
+                        )
+                    } else null
                     val decoded = if (result.optBoolean("reliable", false)) {
                         FenshotPlacementAdapter.decode(
                             placement,
                             result.optDouble("meanConfidence", 0.0).toFloat(),
-                            result.optDouble("minConfidence", 0.0).toFloat()
+                            result.optDouble("minConfidence", 0.0).toFloat(),
+                            geometry
                         )
                     } else {
                         BoardPositionDecoder.Result.Rejected(
@@ -236,9 +250,13 @@ window.gambitScan = async (base64) => {
     if (!result) {
       GambitBridge.onResult(JSON.stringify({ found: false }));
     } else {
+      const resolved = fenshotModule.resolveOrientation(result.placement);
       GambitBridge.onResult(JSON.stringify({
         found: true,
-        placement: fenshotModule.resolveOrientation(result.placement).placement,
+        placement: resolved.placement,
+        orientation: resolved.orientation,
+        corners: result.corners,
+        frame: result.frame,
         meanConfidence: result.meanConfidence,
         minConfidence: result.minConfidence,
         reliable: result.reliable
