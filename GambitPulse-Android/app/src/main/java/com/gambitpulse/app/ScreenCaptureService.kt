@@ -23,6 +23,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import com.gambitpulse.core.engine.Stockfish19Engine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * User-consented MediaProjection input connected to the Fenshot image recognizer.
@@ -37,6 +43,8 @@ class ScreenCaptureService : Service() {
     private var lastFrameAt = 0L
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
+    private val analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var lastAnalyzedPlacement: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -66,9 +74,15 @@ class ScreenCaptureService : Service() {
                 onStatus = { status -> sendOverlayStatus(status) },
                 onPosition = { result ->
                     when (result) {
-                        is BoardPositionDecoder.Result.Accepted -> sendOverlayStatus(
-                            "Chessboard recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)}"
-                        )
+                        is BoardPositionDecoder.Result.Accepted -> {
+                            sendOverlayStatus(
+                                "Board recognized • ${result.occupiedSquares} pieces • confidence ${"%.2f".format(java.util.Locale.US, result.meanConfidence)} • analyzing with Stockfish…"
+                            )
+                            if (lastAnalyzedPlacement != result.piecePlacementFen) {
+                                lastAnalyzedPlacement = result.piecePlacementFen
+                                analyzeRecognizedPosition(result)
+                            }
+                        }
                         is BoardPositionDecoder.Result.Rejected -> sendOverlayStatus(result.reason)
                     }
                 }
@@ -132,6 +146,52 @@ class ScreenCaptureService : Service() {
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+
+    /**
+     * Analyze the recognized pieces with both possible side-to-move values.
+     * A screenshot alone cannot reliably reveal turn or castling history, so
+     * the bubble labels these as conditional candidates and disables castling.
+     */
+    private fun analyzeRecognizedPosition(position: BoardPositionDecoder.Result.Accepted) {
+        analysisScope.launch {
+            try {
+                val engine = Stockfish19Engine(applicationContext)
+                val white = engine.analyze(
+                    fen = "${position.piecePlacementFen} w - - 0 1",
+                    depth = 8,
+                    maxTimeMs = 3_000L
+                )
+                val black = engine.analyze(
+                    fen = "${position.piecePlacementFen} b - - 0 1",
+                    depth = 8,
+                    maxTimeMs = 3_000L
+                )
+                fun move(report: com.gambitpulse.core.engine.AnalysisReport): String {
+                    val best = report.bestMoveUci
+                    return if (report.completed && !best.isNullOrBlank()) best else "unavailable"
+                }
+                fun score(report: com.gambitpulse.core.engine.AnalysisReport): String {
+                    val line = report.variations.firstOrNull()
+                    return line?.mateIn?.let { "M" + it }
+                        ?: line?.scoreCentipawns?.let { String.format(java.util.Locale.US, "%.2f", it / 100.0) }
+                        ?: "n/a"
+                }
+                val success = white.completed && black.completed &&
+                    !white.bestMoveUci.isNullOrBlank() && !black.bestMoveUci.isNullOrBlank()
+                val resultText = "White: ${move(white)}\nBlack: ${move(black)}"
+                val detail = "Stockfish 19 • White eval ${score(white)} • Black eval ${score(black)}\nTurn and castling history aren't visible with certainty; these are conditional candidates."
+                startService(Intent(this@ScreenCaptureService, FloatingBubbleService::class.java).apply {
+                    action = FloatingBubbleService.ACTION_ENGINE_RESULT
+                    putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, resultText)
+                    putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, detail)
+                    putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, success)
+                })
+            } catch (error: Exception) {
+                sendOverlayStatus("Stockfish analysis failed: ${error.message ?: error.javaClass.simpleName}")
+            }
+        }
     }
 
     /** Copy the RGBA ImageReader plane before the Image is closed. */
@@ -198,6 +258,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         recognizer?.close()
         recognizer = null
+        analysisScope.cancel()
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.setOnImageAvailableListener(null, null)
