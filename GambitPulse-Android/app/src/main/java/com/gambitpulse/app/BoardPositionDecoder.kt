@@ -20,6 +20,14 @@ internal object BoardPositionDecoder {
         "wb", "wk", "wn", "wp", "wq", "wr"
     )
 
+    data class BoardGeometry(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+        val blackAtBottom: Boolean
+    )
+
     data class SquarePrediction(
         val label: String,
         val confidence: Float
@@ -29,7 +37,8 @@ internal object BoardPositionDecoder {
         data class Accepted(
             val piecePlacementFen: String,
             val meanConfidence: Float,
-            val occupiedSquares: Int
+            val occupiedSquares: Int,
+            val boardGeometry: BoardGeometry? = null
         ) : Result()
 
         data class Rejected(val reason: String) : Result()
