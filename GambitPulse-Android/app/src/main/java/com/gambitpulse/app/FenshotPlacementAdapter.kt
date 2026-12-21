@@ -9,7 +9,8 @@ internal object FenshotPlacementAdapter {
     fun decode(
         placement: String,
         meanConfidence: Float,
-        minConfidence: Float
+        minConfidence: Float,
+        boardGeometry: BoardPositionDecoder.BoardGeometry? = null
     ): BoardPositionDecoder.Result {
         if (!meanConfidence.isFinite() || meanConfidence !in 0f..1f ||
             !minConfidence.isFinite() || minConfidence !in 0f..1f
@@ -76,7 +77,8 @@ internal object FenshotPlacementAdapter {
         return BoardPositionDecoder.Result.Accepted(
             piecePlacementFen = fenRanks,
             meanConfidence = meanConfidence,
-            occupiedSquares = labels.count { it != "empty" }
+            occupiedSquares = labels.count { it != "empty" },
+            boardGeometry = boardGeometry
         )
     }
 }
