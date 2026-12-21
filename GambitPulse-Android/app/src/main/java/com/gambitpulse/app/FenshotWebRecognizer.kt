@@ -109,6 +109,9 @@ internal class FenshotWebRecognizer(
                     onPosition(decoded)
                 } catch (error: Exception) {
                     onStatus("Recognition result error: ${error.message ?: "invalid result"}")
+                    onPosition(BoardPositionDecoder.Result.Rejected("RESULT_PARSE_ERROR • " + (error.message ?: "invalid result").take(100)))
+                } finally {
+                    dispatchPendingFrame()
                 }
             }
         }
@@ -118,9 +121,10 @@ internal class FenshotWebRecognizer(
             main.post {
                 scanInFlight = false
                 if (!closed) {
-                    onPosition(BoardPositionDecoder.Result.Rejected("Recognition error: " + message.take(120)))
+                    onPosition(BoardPositionDecoder.Result.Rejected("RECOGNITION_FAILURE • " + message.take(100)))
                     onStatus("Recognition error: " + message.take(140))
                 }
+                dispatchPendingFrame()
             }
         }
     }
@@ -208,6 +212,14 @@ internal class FenshotWebRecognizer(
         scanInFlight = true
         val safe = JSONObject.quote(encoded)
         webView.evaluateJavascript("window.gambitScan($safe);", null)
+    }
+
+    /** Process the newest frame queued while the previous ONNX inference was busy. */
+    private fun dispatchPendingFrame() {
+        if (closed || scanInFlight || !pageReady) return
+        val next = pendingFrame ?: return
+        pendingFrame = null
+        scanJpegBase64(next)
     }
 
     fun close() {
