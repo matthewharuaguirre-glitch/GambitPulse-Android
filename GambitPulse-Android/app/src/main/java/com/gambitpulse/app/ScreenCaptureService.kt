@@ -29,7 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch\nimport kotlinx.coroutines.isActive
 
 /**
  * User-consented MediaProjection input connected to the Fenshot image recognizer.
@@ -179,7 +179,7 @@ class ScreenCaptureService : Service() {
             val fen = "${position.piecePlacementFen} ${side} - - 0 1"
             sendOverlayStatus("Stockfish 19 • depth $depth • MultiPV 3 • searching…")
             val report = engine.analyze(fen = fen, depth = depth, maxTimeMs = timeLimitMs, multiPv = 3)
-            if (!isActive()) return@launch
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
             val best = report.bestMoveUci
             val success = report.completed && !best.isNullOrBlank()
             val candidates = report.variations.take(3).joinToString("\\n") { pv ->
@@ -279,7 +279,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         recognizer?.close()
         recognizer = null
-        analysisJob?.cancel()\n        analysisJob = null\n        inFlightKey = null\n        engine.close()\n        analysisScope.cancel()
+        analysisJob?.cancel()\n        analysisJob = null\n        inFlightKey = null\n        analysisScope.cancel()
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.setOnImageAvailableListener(null, null)
