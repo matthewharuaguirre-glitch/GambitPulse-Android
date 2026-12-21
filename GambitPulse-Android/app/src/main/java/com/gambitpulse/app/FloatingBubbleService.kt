@@ -64,22 +64,36 @@ class FloatingBubbleService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val sessionPrefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
         when (intent?.action) {
             ACTION_START_ANALYSIS -> {
+                sessionPrefs.edit().putBoolean(KEY_ANALYSIS_ACTIVE, true).apply()
                 selectedChessAppLabel = intent.getStringExtra(EXTRA_CHESS_APP_LABEL) ?: "Selected chess app"
                 if (::appLine.isInitialized) appLine.text = (if (filipino) "App: " else "Target: ") + selectedChessAppLabel
             }
-            ACTION_CAPTURE_STATUS -> {
+            ACTION_QUIT_ANALYSIS -> {
+                sessionPrefs.edit().putBoolean(KEY_ANALYSIS_ACTIVE, false).apply()
+                stopService(Intent(this, ScreenCaptureService::class.java))
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_CAPTURE_STATUS, ACTION_ENGINE_RESULT -> {
+                if (!sessionPrefs.getBoolean(KEY_ANALYSIS_ACTIVE, false)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                if (intent.action == ACTION_CAPTURE_STATUS) {
                 val status = intent.getStringExtra(EXTRA_CAPTURE_STATUS) ?: "Waiting for screen capture"
                 if (::captureLine.isInitialized) captureLine.text = status
             }
-            ACTION_ENGINE_RESULT -> {
+                } else {
                 val move = intent.getStringExtra(EXTRA_BEST_MOVE).orEmpty()
                 val detail = intent.getStringExtra(EXTRA_ENGINE_DETAIL).orEmpty()
                 val success = intent.getBooleanExtra(EXTRA_ENGINE_SUCCESS, false)
                 if (::bestMoveLine.isInitialized) bestMoveLine.text = if (success && move.isNotBlank()) move else if (filipino) "Walang galaw" else "Unavailable"
                 if (::analysisDetailLine.isInitialized) analysisDetailLine.text = detail
                 if (::captureLine.isInitialized) captureLine.text = if (success) { if (filipino) "Tapos ang Stockfish analysis" else "Stockfish analysis complete" } else detail
+                }
             }
         }
         return START_NOT_STICKY
@@ -117,7 +131,7 @@ class FloatingBubbleService : Service() {
         }, LinearLayout.LayoutParams(dp(34), dp(38)))
         header.addView(label("×", 25f, "#E6DFFF", true).apply {
             gravity = Gravity.CENTER
-            setOnClickListener { stopSelf() }
+            setOnClickListener { quitAnalysis() }
         }, LinearLayout.LayoutParams(dp(34), dp(38)))
         root.addView(header)
 
@@ -196,6 +210,14 @@ class FloatingBubbleService : Service() {
         }, LinearLayout.LayoutParams(-1, dp(34)))
     }
 
+
+    private fun quitAnalysis() {
+        getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
+            .edit().putBoolean(KEY_ANALYSIS_ACTIVE, false).apply()
+        // Stop MediaProjection as well as this overlay service.
+        stopService(Intent(this, ScreenCaptureService::class.java))
+        stopSelf()
+    }
 
     private fun buildCompactBubble() {
         compactBubble = TextView(this).apply {
@@ -327,7 +349,9 @@ class FloatingBubbleService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val KEY_ANALYSIS_ACTIVE = "analysis_session_active"
         const val ACTION_START_ANALYSIS = "com.gambitpulse.app.action.START_ANALYSIS"
+        const val ACTION_QUIT_ANALYSIS = "com.gambitpulse.app.action.QUIT_ANALYSIS"
         const val ACTION_CAPTURE_STATUS = "com.gambitpulse.app.action.CAPTURE_STATUS"
         const val EXTRA_CHESS_APP_LABEL = "extra_chess_app_label"
         const val EXTRA_CAPTURE_STATUS = "extra_capture_status"
