@@ -40,5 +40,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.kotlinx.coroutines.android)
     // Replays accessible SAN move history into a complete, rules-validated FEN.
-    implementation("io.github.cvb941:kchesslib:1.0.5")
+    implementation("io.github.cvb941:kchesslib:1.0.2")
 }
