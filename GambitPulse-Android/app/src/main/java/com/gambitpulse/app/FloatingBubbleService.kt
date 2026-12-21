@@ -29,6 +29,8 @@ class FloatingBubbleService : Service() {
     private lateinit var analysisDetailLine: TextView
     private lateinit var sideToMoveLine: TextView
     private lateinit var enemyReplyLine: TextView
+    private lateinit var enemyMoveText: TextView
+    private var lastEnemyReply = ""
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
     private var expanded = true
@@ -94,10 +96,15 @@ class FloatingBubbleService : Service() {
                 }
                 val move = intent.getStringExtra(EXTRA_BEST_MOVE).orEmpty()
                 val detail = intent.getStringExtra(EXTRA_ENGINE_DETAIL).orEmpty()
+                lastEnemyReply = intent.getStringExtra(EXTRA_ENEMY_REPLY).orEmpty()
                 val success = intent.getBooleanExtra(EXTRA_ENGINE_SUCCESS, false)
                 if (::bestMoveLine.isInitialized) bestMoveLine.text =
                     if (success && move.isNotBlank()) move else if (filipino) "Walang galaw" else "Unavailable"
                 if (::analysisDetailLine.isInitialized) analysisDetailLine.text = detail
+                if (::enemyMoveText.isInitialized) {
+                    enemyMoveText.text = if (lastEnemyReply.isBlank()) "Opponent reply: unavailable" else "Opponent reply: $lastEnemyReply"
+                    refreshEnemyReplyVisibility()
+                }
                 if (::captureLine.isInitialized) captureLine.text =
                     if (success) { if (filipino) "Tapos ang Stockfish analysis" else "Stockfish analysis complete" } else detail
             }
@@ -174,6 +181,11 @@ class FloatingBubbleService : Service() {
         root.addView(best)
         analysisDetailLine = label(if (filipino) "Wala pang engine analysis." else "No engine analysis yet.", 9f, "#BDB6D2", false).apply { setPadding(dp(2), dp(3), dp(2), dp(5)) }
         root.addView(analysisDetailLine)
+        enemyMoveText = label("Opponent reply: unavailable", 11f, "#FFCF70", true).apply {
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = rounded("#352A26", 9)
+        }
+        root.addView(enemyMoveText)
 
         sideToMoveLine = label("", 10f, "#FFFFFF", true).apply {
             gravity = Gravity.CENTER
@@ -194,6 +206,7 @@ class FloatingBubbleService : Service() {
                 val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
                 prefs.edit().putBoolean("show_enemy_best_move", !prefs.getBoolean("show_enemy_best_move", false)).apply()
                 refreshAnalysisControls()
+                refreshEnemyReplyVisibility()
             }
         }
         val analysisControls = LinearLayout(this).apply {
@@ -424,5 +437,6 @@ class FloatingBubbleService : Service() {
         const val EXTRA_BEST_MOVE = "extra_best_move"
         const val EXTRA_ENGINE_DETAIL = "extra_engine_detail"
         const val EXTRA_ENGINE_SUCCESS = "extra_engine_success"
+        const val EXTRA_ENEMY_REPLY = "extra_enemy_reply"
     }
 }
