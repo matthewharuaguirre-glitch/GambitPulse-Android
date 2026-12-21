@@ -251,26 +251,37 @@ window.gambitScan = async (base64) => {
   }
 };
 
-try {
-  GambitBridge.onStatus("Downloading Fenshot JavaScript module…");
-  fenshotModule = await withTimeout(
-    import("https://esm.sh/@scoriiu/fenshot@0.1.6?bundle&deps=onnxruntime-web@1.26.0"),
-    "Fenshot module import",
-    30000
-  );
-  if (typeof fenshotModule.createRecognizer !== "function") {
-    throw new Error("Fenshot module did not export createRecognizer");
+async function initializeRecognizer() {
+  const delays = [0, 1500, 4000];
+  let lastError = null;
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (delays[attempt] > 0) {
+      await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+    }
+    try {
+      GambitBridge.onStatus("Loading Fenshot recognizer (attempt " + (attempt + 1) + "/" + delays.length + ")…");
+      fenshotModule = await withTimeout(
+        import("https://esm.sh/@scoriiu/fenshot@0.1.6?bundle&deps=onnxruntime-web@1.26.0"),
+        "Fenshot module import",
+        30000
+      );
+      if (typeof fenshotModule.createRecognizer !== "function") {
+        throw new Error("Fenshot module did not export createRecognizer");
+      }
+      recognizer = fenshotModule.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
+      recognizer.warmUp();
+      GambitBridge.onReady();
+      return;
+    } catch (error) {
+      lastError = error;
+      recognizer = null;
+      GambitBridge.onStatus("Recognizer initialization attempt " + (attempt + 1) + " failed; retrying…");
+    }
   }
-  GambitBridge.onStatus("Fenshot module loaded • preparing recognizer…");
-  recognizer = fenshotModule.createRecognizer({ modelUrl: MODEL, wasmPaths: WASM });
-  // Fenshot warmUp() intentionally swallows its own failures. The first
-  // recognize() call below is authoritative and reports runtime/model errors.
-  recognizer.warmUp();
-  GambitBridge.onReady();
-} catch (e) {
-  GambitBridge.onFailure("Recognizer initialization failed: " +
-    (e && e.message ? e.message : String(e)));
+  GambitBridge.onFailure("Recognizer initialization failed after retries: " +
+    (lastError && lastError.message ? lastError.message : String(lastError)));
 }
+initializeRecognizer();
 </script></body></html>
 """
     }
