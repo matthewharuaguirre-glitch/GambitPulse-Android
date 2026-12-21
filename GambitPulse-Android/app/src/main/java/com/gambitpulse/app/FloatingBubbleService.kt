@@ -24,6 +24,8 @@ class FloatingBubbleService : Service() {
     private lateinit var compactBubble: TextView
     private lateinit var appLine: TextView
     private lateinit var captureLine: TextView
+    private lateinit var bestMoveLine: TextView
+    private lateinit var analysisDetailLine: TextView
     private lateinit var params: WindowManager.LayoutParams
     private var attached = false
     private var expanded = true
@@ -70,6 +72,14 @@ class FloatingBubbleService : Service() {
             ACTION_CAPTURE_STATUS -> {
                 val status = intent.getStringExtra(EXTRA_CAPTURE_STATUS) ?: "Waiting for screen capture"
                 if (::captureLine.isInitialized) captureLine.text = status
+            }
+            ACTION_ENGINE_RESULT -> {
+                val move = intent.getStringExtra(EXTRA_BEST_MOVE).orEmpty()
+                val detail = intent.getStringExtra(EXTRA_ENGINE_DETAIL).orEmpty()
+                val success = intent.getBooleanExtra(EXTRA_ENGINE_SUCCESS, false)
+                if (::bestMoveLine.isInitialized) bestMoveLine.text = if (success && move.isNotBlank()) move else if (filipino) "Walang galaw" else "Unavailable"
+                if (::analysisDetailLine.isInitialized) analysisDetailLine.text = detail
+                if (::captureLine.isInitialized) captureLine.text = if (success) { if (filipino) "Tapos ang Stockfish analysis" else "Stockfish analysis complete" } else detail
             }
         }
         return START_NOT_STICKY
@@ -139,9 +149,11 @@ class FloatingBubbleService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         best.addView(label("♞", 24f, "#55E7FF", true), LinearLayout.LayoutParams(dp(36), dp(36)))
-        best.addView(label("Waiting...", 16f, "#FFFFFF", true))
-        best.addView(label("  No position received", 10f, "#BDB6D2", false), LinearLayout.LayoutParams(0, dp(34), 1f))
+        bestMoveLine = label(if (filipino) "Naghihintay..." else "Waiting...", 16f, "#FFFFFF", true)
+        best.addView(bestMoveLine)
         root.addView(best)
+        analysisDetailLine = label(if (filipino) "Wala pang engine analysis." else "No engine analysis yet.", 9f, "#BDB6D2", false).apply { setPadding(dp(2), dp(3), dp(2), dp(5)) }
+        root.addView(analysisDetailLine)
 
         root.addView(label("No chess position has been recognized yet.", 11f, "#D5C9EF", false).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -319,5 +331,9 @@ class FloatingBubbleService : Service() {
         const val ACTION_CAPTURE_STATUS = "com.gambitpulse.app.action.CAPTURE_STATUS"
         const val EXTRA_CHESS_APP_LABEL = "extra_chess_app_label"
         const val EXTRA_CAPTURE_STATUS = "extra_capture_status"
+        const val ACTION_ENGINE_RESULT = "com.gambitpulse.app.action.ENGINE_RESULT"
+        const val EXTRA_BEST_MOVE = "extra_best_move"
+        const val EXTRA_ENGINE_DETAIL = "extra_engine_detail"
+        const val EXTRA_ENGINE_SUCCESS = "extra_engine_success"
     }
 }
