@@ -198,7 +198,7 @@ class FloatingBubbleService : Service() {
                     getSharedPreferences("gambitpulse_settings", MODE_PRIVATE).edit().putString("assistant_mode", mode).apply()
                     refreshModes()
                     if (attached) {
-                        root.background = (root.background as? GradientDrawable)?.mutate()?.apply { setStroke(dp(1), accentColor()) }
+                        (root.background?.mutate() as? GradientDrawable)?.setStroke(dp(1), accentColor())
                     }
                 }
             }
