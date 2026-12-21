@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
                             language, { language = it; prefs.edit().putString("language", it).apply() },
                             { page = "Home" }
                         )
-                        "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, { testEngine(depth.toInt()) }, { page = "Home" })
+                        "Chess Engines" -> EnginesPage(apps, selectedApp, { selectedApp = it; prefs.edit().putString("selected_chess_app", it).apply() }, stockfishStatus.value, stockfishBusy.value, language, { testEngine(depth.toInt()) }, { page = "Home" })
                         "Themes & Style" -> FeaturePage("Themes & Style", "Choose your neon palette, board appearance, piece style and glow effects.", "✦", { showTheme = true }, { page = "Home" })
                         "Saved" -> FeaturePage("Saved Analysis", "Your saved positions and important moves will appear here.", "▣", null, { page = "Home" })
                         "Premium" -> FeaturePage("GambitPulse Premium", "Unlock deeper analysis, richer themes and more ways to study your games.", "♛", null, { page = "Home" })
@@ -180,10 +180,37 @@ class MainActivity : ComponentActivity() {
             try {
                 val report = Stockfish19Engine(applicationContext).analyze(depth = depth)
                 val line = report.variations.firstOrNull()
-                val score = line?.mateIn?.let { "Mate in " + it } ?: line?.scoreCentipawns?.let { String.format(Locale.US, "%.2f", it / 100.0) } ?: "Unavailable"
-                stockfishStatus.value = if (report.completed) report.engineName + "\\nBest move: " + report.bestMoveUci + "\\nDepth: " + report.depth + "\\nEvaluation: " + score + "\\nNodes: " + report.nodes else report.diagnostics.joinToString("\\n")
-            } catch (e: Exception) { stockfishStatus.value = "Stockfish test failed: " + (e.message ?: e.javaClass.simpleName) }
-            finally { stockfishBusy.value = false }
+                val score = line?.mateIn?.let { "Mate in " + it }
+                    ?: line?.scoreCentipawns?.let { String.format(Locale.US, "%.2f", it / 100.0) }
+                    ?: "Unavailable"
+                stockfishStatus.value = if (report.completed && report.bestMoveUci != null) {
+                    report.engineName + "\nBest move: " + report.bestMoveUci +
+                        "\nDepth: " + report.depth + "\nEvaluation: " + score +
+                        "\nNodes: " + report.nodes
+                } else report.diagnostics.joinToString("\n")
+                if (Settings.canDrawOverlays(this@MainActivity)) {
+                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java).apply {
+                        action = FloatingBubbleService.ACTION_ENGINE_RESULT
+                        putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, report.bestMoveUci ?: "")
+                        putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL,
+                            "Stockfish 19 • Depth ${report.depth} • Eval $score • Nodes ${report.nodes}")
+                        putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, report.completed)
+                    })
+                }
+            } catch (e: Exception) {
+                val message = e.message ?: e.javaClass.simpleName
+                stockfishStatus.value = "Stockfish test failed: $message"
+                if (Settings.canDrawOverlays(this@MainActivity)) {
+                    startService(Intent(this@MainActivity, FloatingBubbleService::class.java).apply {
+                        action = FloatingBubbleService.ACTION_ENGINE_RESULT
+                        putExtra(FloatingBubbleService.EXTRA_BEST_MOVE, "")
+                        putExtra(FloatingBubbleService.EXTRA_ENGINE_DETAIL, message)
+                        putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, false)
+                    })
+                }
+            } finally {
+                stockfishBusy.value = false
+            }
         }
     }
 }
@@ -313,41 +340,43 @@ private fun Board(showArrow: Boolean, boardStyle: String, pieceStyle: String, mo
 
 @Composable
 private fun SettingsPage(theme: String, openThemes: () -> Unit, depth: Float, setDepth:(Float)->Unit, arrows:Boolean, setArrows:(Boolean)->Unit, eval:Boolean, setEval:(Boolean)->Unit, explain:Boolean, setExplain:(Boolean)->Unit, custom:Boolean, setCustom:(Boolean)->Unit, board:String, setBoard:(String)->Unit, pieces:String, setPieces:(String)->Unit, bubble:String, setBubble:(String)->Unit, language:String, setLanguage:(String)->Unit, back:()->Unit) {
+    val fil = language == "fil"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Heading("Settings", back)
-        Group("APPEARANCE") {
-            ValueRow("Language", if (language == "fil") "Filipino  ⌄" else "English  ⌄") { setLanguage(if (language == "fil") "en" else "fil") }
-            ValueRow("Theme", theme, openThemes)
-            ValueRow("Board Style", board+"  ⌄") { setBoard(if(board=="Modern") "Classic" else "Modern") }
-            ValueRow("Piece Style", pieces+"  ⌄") { setPieces(if(pieces=="Classic") "Modern" else "Classic") }
-            SwitchRow("Custom Colors", custom, setCustom)
+        Heading(if (fil) "Mga Setting" else "Settings", back)
+        Group(if (fil) "ITSURA" else "APPEARANCE") {
+            ValueRow(if (fil) "Wika" else "Language", if (language == "fil") "Filipino  ⌄" else "English  ⌄") { setLanguage(if (language == "fil") "en" else "fil") }
+            ValueRow(if (fil) "Tema" else "Theme", theme, openThemes)
+            ValueRow(if (fil) "Estilo ng Board" else "Board Style", board+"  ⌄") { setBoard(if(board=="Modern") "Classic" else "Modern") }
+            ValueRow(if (fil) "Estilo ng Piyesa" else "Piece Style", pieces+"  ⌄") { setPieces(if(pieces=="Classic") "Modern" else "Classic") }
+            SwitchRow(if (fil) "Sariling Kulay" else "Custom Colors", custom, setCustom)
         }
-        Group("ANALYSIS") {
-            Text("Engine Depth • "+depth.toInt(), color = Color.White, fontWeight = FontWeight.SemiBold)
+        Group(if (fil) "PAGSUSURI" else "ANALYSIS") {
+            Text((if (fil) "Lalim ng Engine • " else "Engine Depth • ")+depth.toInt(), color = Color.White, fontWeight = FontWeight.SemiBold)
             Slider(value = depth.coerceIn(MIN_ANALYSIS_DEPTH.toFloat(), MAX_ANALYSIS_DEPTH.toFloat()), onValueChange = setDepth, valueRange = MIN_ANALYSIS_DEPTH.toFloat()..MAX_ANALYSIS_DEPTH.toFloat(), steps = MAX_ANALYSIS_DEPTH - MIN_ANALYSIS_DEPTH - 1)
-            SwitchRow("Show Arrows", arrows, setArrows)
-            SwitchRow("Show Evaluation", eval, setEval)
-            SwitchRow("Explain Moves", explain, setExplain)
+            SwitchRow(if (fil) "Ipakita ang mga Arrow" else "Show Arrows", arrows, setArrows)
+            SwitchRow(if (fil) "Ipakita ang Evaluation" else "Show Evaluation", eval, setEval)
+            SwitchRow(if (fil) "Ipaliwanag ang mga Galaw" else "Explain Moves", explain, setExplain)
         }
-        Group("FLOATING BUBBLE") {
-            ValueRow("Bubble Style", bubble+"  ⌄") { setBubble(if(bubble=="Glass") "Compact" else "Glass") }
+        Group(if (fil) "LUMULUTANG NA BUBBLE" else "FLOATING BUBBLE") {
+            ValueRow(if (fil) "Estilo ng Bubble" else "Bubble Style", bubble+"  ⌄") { setBubble(if(bubble=="Glass") "Compact" else "Glass") }
             Text("Glass overlay preview. Live board data will be connected in a later part.", color = Muted, fontSize = 11.sp)
         }
     }
 }
 
 @Composable
-private fun EnginesPage(apps:List<ChessApp>, selected:String?, select:(String)->Unit, status:String, busy:Boolean, test:()->Unit, back:()->Unit) {
+private fun EnginesPage(apps:List<ChessApp>, selected:String?, select:(String)->Unit, status:String, busy:Boolean, language:String, test:()->Unit, back:()->Unit) {
+    val fil = language == "fil"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        Heading("Chess Engines", back)
+        Heading(if (fil) "Mga Chess Engine" else "Chess Engines", back)
         Group("STOCKFISH 19") {
-            Text("Engine integrated", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("Live board input is not connected yet.", color = Muted, fontSize = 12.sp)
-            Button(onClick = test, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if(busy) "Analyzing..." else "Run engine test") }
+            Text(if (fil) "Nakakabit ang engine" else "Engine integrated", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(if (fil) "Hindi pa nakakabit ang live board input." else "Live board input is not connected yet.", color = Muted, fontSize = 12.sp)
+            Button(onClick = test, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if(busy) { if (fil) "Sinusuri..." else "Analyzing..." } else { if (fil) "Subukan ang Engine" else "Run engine test" }) }
             Text(status, color = Muted, fontSize = 11.sp)
         }
-        Group("CHOOSE YOUR CHESS APP") {
-            if (apps.isEmpty()) Text("Install Chess.com or Lichess.", color = Muted)
+        Group(if (fil) "PILIIN ANG CHESS APP" else "CHOOSE YOUR CHESS APP") {
+            if (apps.isEmpty()) Text(if (fil) "I-install ang Chess.com o Lichess." else "Install Chess.com or Lichess.", color = Muted)
             apps.forEach { app -> Row(Modifier.fillMaxWidth().clickable { select(app.packageName) }.padding(vertical=4.dp), verticalAlignment = Alignment.CenterVertically) { Text(app.label, color = Color.White, modifier = Modifier.weight(1f)); RadioButton(selected==app.packageName, { select(app.packageName) }) } }
         }
     }
