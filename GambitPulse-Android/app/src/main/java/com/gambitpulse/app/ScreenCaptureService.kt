@@ -67,6 +67,8 @@ class ScreenCaptureService : Service() {
     @Volatile private var analysisJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastAnalyzedKey: String? = null
     @Volatile private var inFlightKey: String? = null
+    @Volatile private var retryingKey: String? = null
+    @Volatile private var engineRetryCount = 0
     private val engine by lazy { Stockfish19Engine(applicationContext) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -93,6 +95,8 @@ class ScreenCaptureService : Service() {
         hasCompletedInitialCleanCapture = false
         lastAnalyzedKey = null
         inFlightKey = null
+        retryingKey = null
+        engineRetryCount = 0
         startCaptureForeground()
         sendOverlayStatus("Starting screen capture and chess recognition…")
         try {
@@ -159,6 +163,10 @@ class ScreenCaptureService : Service() {
                                 }
                                 val depth = prefs.getFloat("engine_depth", 8f).toInt().coerceIn(1, 18)
                                 val key = "${fen}|d${depth}"
+                                if (retryingKey != key) {
+                                    retryingKey = key
+                                    engineRetryCount = 0
+                                }
                                 val showArrows = prefs.getBoolean("show_arrows", true)
                                 if (result.boardGeometry != null) {
                                     if (arrowOverlay == null && showArrows) {
@@ -352,6 +360,9 @@ class ScreenCaptureService : Service() {
             val detailText = "Stockfish 19 • ${report.engineName} • $mode mode • depth ${report.depth} • ${report.nodes} nodes\nTop candidates:\n${candidates.ifBlank { "No candidate lines returned." }}"
             if (success) {
                 lastAnalyzedKey = cacheKey
+                retryingKey = cacheKey
+                engineRetryCount = 0
+                forceBoardRescan = false
                 lastBestMove = best
                 lastEnemyReply = reply
                 val prefs = getSharedPreferences("gambitpulse_settings", MODE_PRIVATE)
@@ -372,13 +383,37 @@ class ScreenCaptureService : Service() {
                 putExtra(FloatingBubbleService.EXTRA_ENGINE_SUCCESS, success)
                 putExtra(FloatingBubbleService.EXTRA_ENEMY_REPLY, reply.orEmpty())
             })
-            if (!success) sendOverlayStatus("Stockfish 19 returned no bestmove. Recognition will retry this position.")
+            if (!success) {
+                queueEngineRetry(cacheKey, "Stockfish 19 returned no usable bestmove.")
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            sendOverlayStatus("Stockfish analysis failed; recognition will retry: ${error.message ?: error.javaClass.simpleName}")
+            queueEngineRetry(cacheKey, "Stockfish analysis failed: ${error.message ?: error.javaClass.simpleName}")
         } finally {
             if (inFlightKey == cacheKey) inFlightKey = null
+        }
+    }
+
+    /**
+     * Queue a bounded retry for the same recognized board. The capture loop
+     * consumes forceBoardRescan on its next frame, so a transient UCI failure
+     * does not leave an unchanged position permanently stuck without analysis.
+     */
+    private fun queueEngineRetry(cacheKey: String, reason: String) {
+        if (retryingKey != cacheKey) {
+            retryingKey = cacheKey
+            engineRetryCount = 0
+        }
+        engineRetryCount += 1
+        if (engineRetryCount <= MAX_ENGINE_RETRIES) {
+            forceBoardRescan = true
+            sendOverlayStatus(
+                "ENGINE_RETRY_QUEUED • attempt ${engineRetryCount + 1}/${MAX_ENGINE_RETRIES + 1} • ${reason.take(95)}"
+            )
+        } else {
+            forceBoardRescan = false
+            sendOverlayStatus("ENGINE_RETRY_LIMIT • ${MAX_ENGINE_RETRIES} retries used • ${reason.take(95)}")
         }
     }
 
@@ -551,6 +586,8 @@ class ScreenCaptureService : Service() {
         analysisJob?.cancel()
         analysisJob = null
         inFlightKey = null
+        retryingKey = null
+        engineRetryCount = 0
         analysisScope.cancel()
         virtualDisplay?.release()
         virtualDisplay = null
@@ -584,5 +621,6 @@ class ScreenCaptureService : Service() {
         private const val BOARD_CHANGE_THRESHOLD = 9f
         private const val BOARD_STABILITY_THRESHOLD = 5f
         private const val REQUIRED_STABLE_CHANGED_FRAMES = 2
+        private const val MAX_ENGINE_RETRIES = 3
     }
 }
